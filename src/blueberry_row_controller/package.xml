@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>blueberry_row_controller</name>
+  <version>0.1.0</version>
+  <description>Single-axis time-divisible state machine and closed-loop control.</description>
+  <maintainer email="developer@example.com">developer</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>blueberry_row_nav_common</exec_depend>
+  <exec_depend>blueberry_row_perception</exec_depend>
+  <exec_depend>blueberry_row_goal_check</exec_depend>
+  <exec_depend>blueberry_row_odom</exec_depend>
+
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

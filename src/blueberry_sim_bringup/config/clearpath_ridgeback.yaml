@@ -1,0 +1,19 @@
+serial_number: r100-0000
+version: 0
+system:
+  hosts:
+    - hostname: cpr-r100-0000
+      ip: 192.168.131.1
+  ros2:
+    namespace: r100_0000
+sensors:
+  lidar2d:
+    - model: hokuyo_ust
+      urdf_enabled: true
+      launch_enabled: true
+      parent: chassis_link
+      xyz: [0.3922, 0.0, 0.1856]
+      rpy: [0.0, 0.0, 0.0]
+      ros_parameters:
+        hokuyo_node:
+          frame_id: lidar2d_0_laser

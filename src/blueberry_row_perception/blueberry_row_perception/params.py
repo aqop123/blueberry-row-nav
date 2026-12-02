@@ -1,0 +1,22 @@
+"""Parameters owned by the row perception package."""
+
+PARAM_SPECS = {
+    'row_width': (1.50, float),
+    'roi_x_min': (0.25, float),
+    'roi_x_max': (3.50, float),
+    'roi_y_margin': (0.35, float),
+    'lr_split_deadzone': (0.05, float),
+    'max_line_angle_deg': (35.0, float),
+    'ransac_iters': (30, int),
+    'ransac_dist_thresh': (0.06, float),
+    'ransac_min_inliers': (10, int),
+    'max_fit_rmse': (0.05, float),
+    'parallel_angle_tol_deg': (12.0, float),
+    'ema_alpha': (0.35, float),
+    'single_side_conf_penalty': (0.70, float),
+    'width_min': (1.05, float),
+    'width_max': (2.05, float),
+    'conf_slow_thresh': (0.55, float),
+    'conf_stop_thresh': (0.30, float),
+    'degraded_speed_scale': (0.50, float),
+}

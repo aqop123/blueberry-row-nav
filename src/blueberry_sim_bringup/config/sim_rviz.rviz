@@ -1,0 +1,55 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Alpha: 0.5
+      Cell Size: 1
+      Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+      Reference Frame: base_link
+    - Class: rviz_default_plugins/LaserScan
+      Enabled: true
+      Name: LaserScan
+      Topic: /scan
+      Size: 0.05
+      Style: Points
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: Centerline
+      Topic: /row/centerline
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: Left boundary
+      Topic: /row/left_boundary
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: Right boundary
+      Topic: /row/right_boundary
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+  Enabled: true
+  Global Options:
+    Background Color: 0.8; 0.8; 0.8
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Name: root
+  Tools: []
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 8
+      Focal Point: 2; 0; 0
+      Name: Current View
+      Pitch: 0.6
+      Yaw: 1.57
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 900
+  Width: 1400

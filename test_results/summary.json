@@ -1,0 +1,55 @@
+{
+  "environment": "ROS 2 Humble + Ignition Gazebo 6 + Ridgeback r100 + virtual_maize_field (ros2-ign)",
+  "world": "4 rows x 15 m, row width 1.70 m, flat ground, 2 m right-side gap at y=[-1, 1]",
+  "results": [
+    {
+      "case": "TC-01",
+      "goal": [0.0, 0.0, 0.0],
+      "spawn": {"x": 0.0, "y": -7.0, "yaw": 1.5708},
+      "passed": true,
+      "reason": "ZERO_GOAL",
+      "detail": "displacement=0.0000 m, all cmd_vel axes zero"
+    },
+    {
+      "case": "TC-02",
+      "goal": [3.0, 0.15, 0.0],
+      "spawn": {"x": 0.0, "y": -7.0, "yaw": 1.5708},
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "detail": "position error=0.0361 m (< 0.05 m), elapsed 18.3 s"
+    },
+    {
+      "case": "TC-03",
+      "goal": [0.0, 0.0, 1.57],
+      "spawn": {"x": 0.25, "y": -7.0, "yaw": 1.5708},
+      "passed": true,
+      "reason": "ROTATION_DISC_BLOCKED",
+      "detail": "right-offset rotation precheck rejected before motion"
+    },
+    {
+      "case": "TC-04",
+      "goal": [2.0, 0.25, 0.0],
+      "spawn": {"x": 0.0, "y": -7.0, "yaw": 1.5708},
+      "passed": true,
+      "reason": "LATERAL_SWEEP_BLOCKED",
+      "detail": "protruding branch in blueberry_rows_obstacle.world intercepted lateral sweep"
+    },
+    {
+      "case": "TC-05",
+      "goal": [12.0, 0.0, 0.0],
+      "spawn": {"x": 0.0, "y": -4.5, "yaw": 1.5708},
+      "passed": true,
+      "reason": "BOTH_LOST",
+      "detail": "RIGHT_LOST observed in 2 m gap; BOTH_LOST safety stop at row end, elapsed 61.2 s"
+    },
+    {
+      "case": "TC-06",
+      "goal": [2.0, 0.0, 0.0],
+      "spawn": {"x": 0.0, "y": -7.0, "yaw": 1.5708},
+      "passed": true,
+      "reason": "STALL / SCAN_TIMEOUT",
+      "detail": "simulate_stall -> STALL in 3.07 s; drop_scan -> SCAN_TIMEOUT in 2.79 s; zero cmd_vel after stop"
+    }
+  ],
+  "unit_tests": "32 tests, 0 failures"
+}

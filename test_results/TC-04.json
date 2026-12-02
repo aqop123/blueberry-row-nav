@@ -1,0 +1,19 @@
+{
+  "case": "TC-04",
+  "passed": true,
+  "reason": "LATERAL_SWEEP_BLOCKED",
+  "notes": [
+    "reason=LATERAL_SWEEP_BLOCKED"
+  ],
+  "elapsed_s": 0.088,
+  "start": [
+    1.9199681878736482e-09,
+    -6.999999943594952,
+    1.5707963129087894
+  ],
+  "final": [
+    1.9125774311385198e-09,
+    -6.999999943335237,
+    1.5707963128266975
+  ]
+}

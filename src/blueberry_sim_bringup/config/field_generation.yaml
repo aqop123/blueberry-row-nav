@@ -1,0 +1,25 @@
+row_length: 15.0
+rows_count: 4
+row_width: 1.70
+row_segments:
+  - straight
+rows_curve_budget: 0.0
+ground_resolution: 0.02
+ground_elevation_max: 0.001
+ground_headland: 2.0
+ground_ditch_depth: 0.001
+plant_spacing_min: 0.13
+plant_spacing_max: 0.19
+plant_height_min: 0.35
+plant_height_max: 0.60
+plant_radius: 0.25
+plant_radius_noise: 0.03
+plant_placement_error_max: 0.015
+hole_prob: [0.0, 0.0, 0.0, 0.0]
+hole_size_max: [1, 1, 1, 1]
+crop_types: [maize_01]
+weeds: 12
+weed_types: [nettle, unknown_weed]
+ghost_objects: false
+location_markers: false
+seed: 20261202

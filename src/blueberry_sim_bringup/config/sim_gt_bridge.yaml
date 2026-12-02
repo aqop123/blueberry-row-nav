@@ -1,0 +1,5 @@
+- ros_topic_name: /sim/ground_truth_tf
+  gz_topic_name: /world/virtual_maize_field/pose/info
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: ignition.msgs.Pose_V
+  direction: GZ_TO_ROS
