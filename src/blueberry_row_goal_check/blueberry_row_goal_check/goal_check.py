@@ -109,8 +109,12 @@ class GoalCheck:
             return result
 
         # 8. rotation swept disc and wall clearance
+        # A pure lateral goal (no forward component) does not run the
+        # centerline-alignment phase, so no in-place rotation is performed
+        # and the rotation-disc check does not apply.
+        has_forward = abs(dx) > params.x_tol
         needs_rotation = rotating or (
-            translating and observation is not None
+            has_forward and observation is not None
             and abs(observation.heading_error) > params.yaw_tol)
         if needs_rotation:
             if envelope is not None and envelope.rot_min <= envelope.rot_radius:

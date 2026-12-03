@@ -28,7 +28,10 @@ class SimTestRunner(Node):
         self.seen_codes = set()
         self.create_subscription(String, '/navigation/state', self.on_state, 10)
         self.create_subscription(String, '/row/observation', self.on_observation, 10)
-        self.create_subscription(Twist, '/r100_0000/cmd_vel', self.on_command, 10)
+        self.declare_parameter('robot_namespace', 'do100_0000')
+        namespace = str(self.get_parameter('robot_namespace').value).strip('/')
+        self.create_subscription(
+            Twist, f'/{namespace}/cmd_vel', self.on_command, 10)
         self.create_subscription(TFMessage, '/sim/ground_truth_tf', self.on_tf, 10)
         self.goal_pub = self.create_publisher(PoseStamped, '/custom_goal', 10)
         self.fault_clients = {
@@ -58,7 +61,7 @@ class SimTestRunner(Node):
 
     def on_tf(self, msg):
         for transform in msg.transforms:
-            if transform.child_frame_id == 'r100_0000/robot':
+            if transform.child_frame_id.endswith('/robot'):
                 position = transform.transform.translation
                 self.truth = (position.x, position.y,
                               quaternion_yaw(transform.transform.rotation))

@@ -13,6 +13,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', [
             'config/clearpath_ridgeback.yaml',
+            'config/clearpath_dingo_do100.yaml',
             'config/field_generation.yaml',
             'config/sim_nav_params.yaml',
             'config/sim_gt_bridge.yaml',
@@ -24,6 +25,7 @@ setup(
         ('share/' + package_name + '/worlds', [
             'worlds/blueberry_rows.world',
             'worlds/blueberry_rows_obstacle.world',
+            'worlds/empty_test.world',
             'worlds/virtual_maize_field_heightmap.png',
             'worlds/gt_map.csv',
             'worlds/field_structure.json',
@@ -42,6 +44,8 @@ setup(
             'feedback_vel_bridge = blueberry_sim_bringup.feedback_vel_bridge:main',
             'sim_diagnostics = blueberry_sim_bringup.sim_diagnostics:main',
             'sim_test_runner = blueberry_sim_bringup.sim_test_runner:main',
+            'tf_relay = blueberry_sim_bringup.tf_relay:main',
+            'description_server = blueberry_sim_bringup.description_server:main',
             'generate_blueberry_world = blueberry_sim_bringup.generate_world:main',
         ],
     },

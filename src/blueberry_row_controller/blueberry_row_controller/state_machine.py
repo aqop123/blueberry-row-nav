@@ -84,7 +84,14 @@ class NavigationStateMachine:
         translating = (abs(goal.x) > params.x_tol
                        or abs(goal.y) > params.y_tol)
         if translating:
-            if (observation is not None
+            # A pure lateral command (|x| <= x_tol) has no travel along the
+            # row, so centerline alignment (a Z-axis rotation) would only
+            # rotate the chassis in place without contributing to the
+            # requested motion.  Skip it so a pure strafe stays a pure
+            # strafe; alignment is still required whenever there is a
+            # forward/backward component that must follow the row.
+            has_forward = abs(goal.x) > params.x_tol
+            if (has_forward and observation is not None
                     and abs(observation.heading_error) > params.yaw_tol):
                 self.phase_queue.append(ALIGN_CENTERLINE)
             self.phase_queue.append(SHIFT_Y)

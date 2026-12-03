@@ -3,10 +3,17 @@
 import json
 import math
 
-from geometry_msgs.msg import Point, PoseStamped, Twist
+from geometry_msgs.msg import Point, PoseStamped, TransformStamped, Twist
 from rclpy.node import Node
+from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import ColorRGBA, String
+from tf2_ros import (
+    Buffer,
+    TransformBroadcaster,
+    TransformException,
+    TransformListener,
+)
 from visualization_msgs.msg import Marker
 
 from blueberry_row_controller.state_machine import NavigationStateMachine
@@ -53,6 +60,19 @@ class RowNavigationNode(Node):
         self.right_boundary_pub = self.create_publisher(
             Marker, '/row/right_boundary', 10)
 
+        # Visualization-only frame: origin = robot pose when the latest goal
+        # was accepted.  It never feeds the controller, whose own TempOdom
+        # integration remains the source of truth.
+        self.temp_odom_frame = str(self.params.temp_odom_frame).strip('/')
+        self.odom_frame = str(self.params.odom_frame).strip('/')
+        self.temp_odom_anchor = None
+        self.temp_odom_dirty = bool(self.temp_odom_frame)
+        self.temp_odom_warn_time = 0.0
+        if self.temp_odom_frame:
+            self.tf_buffer = Buffer()
+            self.tf_listener = TransformListener(self.tf_buffer, self)
+            self.tf_broadcaster = TransformBroadcaster(self)
+
         self.period = 1.0 / max(self.params.control_rate, 1.0)
         self.last_tick_time = self.now_seconds()
         self.timer = self.create_timer(self.period, self.tick)
@@ -85,6 +105,34 @@ class RowNavigationNode(Node):
         self.reason = reason
         payload = {'state': state, 'reason': reason}
         self.state_pub.publish(String(data=json.dumps(payload)))
+
+    def anchor_temp_odom(self):
+        """Freeze <temp_odom_frame> at the robot's current global pose."""
+        if not self.temp_odom_frame:
+            return
+        try:
+            transform = self.tf_buffer.lookup_transform(
+                self.odom_frame, 'base_link', Time())
+        except TransformException as exc:
+            now = self.now_seconds()
+            if now - self.temp_odom_warn_time >= 5.0:
+                self.temp_odom_warn_time = now
+                self.get_logger().warn(
+                    f'cannot anchor {self.temp_odom_frame}: '
+                    f'{self.odom_frame}->base_link unavailable ({exc})')
+            return
+        self.temp_odom_anchor = transform.transform
+        self.temp_odom_dirty = False
+
+    def broadcast_temp_odom(self):
+        if not self.temp_odom_frame or self.temp_odom_anchor is None:
+            return
+        msg = TransformStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self.odom_frame
+        msg.child_frame_id = self.temp_odom_frame
+        msg.transform = self.temp_odom_anchor
+        self.tf_broadcaster.sendTransform(msg)
 
     def publish_observation(self, observation):
         payload = {
@@ -163,6 +211,7 @@ class RowNavigationNode(Node):
                 goal, self.observation, now, self.scan_time, self.vel_time)
             if result.accepted:
                 self.state_machine.accept_goal(result, self.observation, now)
+                self.temp_odom_dirty = bool(self.temp_odom_frame)
             else:
                 self.state_machine.stop(result.reason)
 
@@ -183,6 +232,11 @@ class RowNavigationNode(Node):
         command.angular.z = output.wz
         self.cmd_pub.publish(command)
         self.publish_state(output.state, output.reason)
+
+        if self.temp_odom_frame and (
+                self.temp_odom_dirty or self.temp_odom_anchor is None):
+            self.anchor_temp_odom()
+        self.broadcast_temp_odom()
 
 
 def main(args=None):

@@ -5,6 +5,7 @@ an external odometry/pose source.  The bridge also provides the fault injection
 switches used by the watchdog acceptance tests.
 """
 
+import math
 import random
 from collections import deque
 
@@ -13,16 +14,20 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from sensor_msgs.msg import LaserScan
 from std_srvs.srv import SetBool
+from tf2_msgs.msg import TFMessage
 
 
 class FeedbackVelocityBridge(Node):
     def __init__(self):
         super().__init__('feedback_vel_bridge')
         self.declare_parameters('', [
-            ('odom_topic', '/r100_0000/platform/odom'),
-            ('raw_scan_topic', '/r100_0000/sensors/lidar2d_0/scan'),
+            ('odom_topic', '/do100_0000/platform/odom'),
+            ('raw_scan_topic', '/do100_0000/sensors/lidar2d_0/scan'),
             ('scan_topic', '/scan'),
             ('feedback_topic', '/feedback_vel'),
+            ('use_ground_truth', False),
+            ('truth_topic', '/sim/ground_truth_tf'),
+            ('truth_frame', 'do100_0000/robot'),
             ('vel_noise_std', 0.005),
             ('vel_delay_ms', 40.0),
             ('publish_rate', 100.0),
@@ -36,6 +41,9 @@ class FeedbackVelocityBridge(Node):
         self.drop_feedback = False
         self.drop_scan = False
         self.stall = False
+        self.use_ground_truth = bool(self.param('use_ground_truth'))
+        self.truth_frame = str(self.param('truth_frame'))
+        self.last_truth = None
 
         self.feedback_pub = self.create_publisher(
             Twist, str(self.param('feedback_topic')), 10)
@@ -43,6 +51,9 @@ class FeedbackVelocityBridge(Node):
             LaserScan, str(self.param('scan_topic')), 10)
         self.odom_sub = self.create_subscription(
             Odometry, str(self.param('odom_topic')), self.on_odom, 20)
+        if self.use_ground_truth:
+            self.truth_sub = self.create_subscription(
+                TFMessage, str(self.param('truth_topic')), self.on_truth, 20)
         self.scan_sub = self.create_subscription(
             LaserScan, str(self.param('raw_scan_topic')), self.on_scan, 20)
 
@@ -92,6 +103,46 @@ class FeedbackVelocityBridge(Node):
         twist.angular.z = msg.twist.twist.angular.z
         self.queue.append((self.get_clock().now().nanoseconds / 1e9, twist))
         self.publish_due()
+
+    def on_truth(self, msg: TFMessage) -> None:
+        """Derive body-frame twist from ground-truth pose differences."""
+        if self.drop_feedback:
+            return
+        for transform in msg.transforms:
+            if transform.child_frame_id != self.truth_frame:
+                continue
+            t = transform.transform
+            q = t.rotation
+            yaw = math.atan2(
+                2.0 * (q.w * q.z + q.x * q.y),
+                1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+            now = self.get_clock().now().nanoseconds / 1e9
+            if self.last_truth is not None:
+                x, y, last_yaw, last_time = self.last_truth
+                dt = now - last_time
+                if dt > 1e-4:
+                    dx = t.translation.x - x
+                    dy = t.translation.y - y
+                    # Wrapped yaw difference, NOT the difference of sin/cos
+                    # values: atan2(sin(y2)-sin(y1), cos(y2)-cos(y1)) is not
+                    # the rotation between the two angles and degenerates
+                    # near +-90 degrees.
+                    dyaw = math.atan2(
+                        math.sin(yaw - last_yaw), math.cos(yaw - last_yaw))
+                    cos_y = math.cos(last_yaw)
+                    sin_y = math.sin(last_yaw)
+                    vx = (dx * cos_y + dy * sin_y) / dt
+                    vy = (-dx * sin_y + dy * cos_y) / dt
+                    dw = dyaw / dt
+                    twist = Twist()
+                    twist.linear.x = vx
+                    twist.linear.y = vy
+                    twist.angular.z = dw
+                    self.queue.append((now, twist))
+                    self.publish_due()
+            self.last_truth = (
+                t.translation.x, t.translation.y, yaw, now)
+            break
 
     def on_scan(self, msg: LaserScan) -> None:
         if not self.drop_scan:

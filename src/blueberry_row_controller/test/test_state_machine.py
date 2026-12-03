@@ -59,6 +59,17 @@ def test_pure_yaw_only_uses_z_axis():
     assert abs(odom.body_errors().eyaw) <= 0.025
 
 
+def test_pure_lateral_skips_centerline_alignment():
+    # A pure Y command in base_link must not insert the Z-axis alignment
+    # phase, even when the perceived row heading is badly misaligned.
+    state_machine, odom, states = simulate(
+        accepted(y=0.3), heading_error=0.15)
+    assert ALIGN_CENTERLINE not in states
+    assert SHIFT_Y in states
+    assert MOVE_X not in states
+    assert abs(odom.body_errors().ey) <= 0.02
+
+
 def test_combined_translation_sequence_and_single_axis():
     state_machine, odom, states = simulate(
         accepted(x=1.0, y=0.2, yaw=0.3), heading_error=0.1)

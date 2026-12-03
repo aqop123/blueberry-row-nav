@@ -1,10 +1,14 @@
 row_navigation:
   ros__parameters:
     feedback_vel_topic: "/feedback_vel"
-    laser_x_offset: 0.3922
+    # Visualization only: a new frame anchored at base_link each time a goal
+    # is accepted.  RViz Fixed Frame can use this to see per-command motion.
+    temp_odom_frame: "temp_odom"
+    odom_frame: "odom"
+    laser_x_offset: 0.24
     laser_y_offset: 0.0
     laser_yaw_offset: 0.0
-    control_rate: 20.0
+    control_rate: 10.0
 
     row_width: 1.70
     roi_x_min: 0.05
@@ -27,10 +31,10 @@ row_navigation:
     conf_slow_thresh: 0.55
     conf_stop_thresh: 0.30
     degraded_speed_scale: 0.50
-    robot_half_width: 0.40
-    robot_half_length: 0.48
+    robot_half_width: 0.26
+    robot_half_length: 0.35
     rotation_safety_margin: 0.08
-    side_stop_dist: 0.18
+    side_stop_dist: 0.12
     front_stop_dist: 0.55
     front_slow_dist: 1.30
     rear_stop_dist: 0.55
@@ -61,7 +65,7 @@ row_navigation:
     realign_min_remaining: 0.25
     axis_switch_move_thresh: 0.02
     axis_switch_confirm_frames: 2
-    axis_switch_timeout: 1.50
+    axis_switch_timeout: 5.00
     scan_timeout: 0.30
     vel_timeout: 0.25
     stall_timeout: 0.50

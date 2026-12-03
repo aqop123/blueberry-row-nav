@@ -1,10 +1,12 @@
 row_navigation:
   ros__parameters:
     feedback_vel_topic: "/feedback_vel"
-    laser_x_offset: 0.0
+    # do100: chassis_link->default_mount->front_0/1/2_mount (3 x 0.08 m),
+    # lidar optical centre at x=0.24 m, y=0.0, yaw=0.0 in base_link.
+    laser_x_offset: 0.24
     laser_y_offset: 0.0
     laser_yaw_offset: 0.0
-    control_rate: 20.0
+    control_rate: 10.0
 
     row_width: 1.50
     roi_x_min: 0.25
@@ -27,8 +29,10 @@ row_navigation:
     conf_slow_thresh: 0.55
     conf_stop_thresh: 0.30
     degraded_speed_scale: 0.50
-    robot_half_width: 0.30
-    robot_half_length: 0.40
+    # do100 chassis collision mesh bbox: 0.6863 x 0.5172 m, rounded up
+    # together with the wheel envelope (+-0.335 x +-0.235 m).
+    robot_half_width: 0.26
+    robot_half_length: 0.35
     rotation_safety_margin: 0.05
     side_stop_dist: 0.22
     front_stop_dist: 0.45
@@ -61,7 +65,7 @@ row_navigation:
     realign_min_remaining: 0.25
     axis_switch_move_thresh: 0.02
     axis_switch_confirm_frames: 2
-    axis_switch_timeout: 1.50
+    axis_switch_timeout: 5.00
     scan_timeout: 0.30
     vel_timeout: 0.25
     stall_timeout: 0.50

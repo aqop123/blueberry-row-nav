@@ -64,6 +64,19 @@ def test_rotation_disc_rejects_near_wall():
     assert result.reason == 'ROTATION_DISC_BLOCKED'
 
 
+def test_pure_lateral_skips_rotation_disc_check():
+    params = make_params()
+    observation = RowPerception(params).update(make_scan([0.85, -0.65]))
+    observation.heading_error = 0.2
+    observation.envelope.rot_min = 0.1  # force rotation disc blocked
+    # Forward travel still needs alignment -> rotation disc applies.
+    assert check(make_goal(x=1.0), params=params,
+                 observation=observation).reason == 'ROTATION_DISC_BLOCKED'
+    # A pure Y command performs no rotation -> rotation disc must not reject.
+    assert check(make_goal(y=0.1), params=params,
+                 observation=observation).accepted
+
+
 def test_reverse_requires_rear_scan():
     params = make_params(has_rear_scan=False)
     observation = RowPerception(params).update(make_scan([0.85, -0.65]))

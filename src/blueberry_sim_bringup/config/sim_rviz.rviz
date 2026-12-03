@@ -1,55 +1,282 @@
 Panels:
   - Class: rviz_common/Displays
+    Help Height: 138
     Name: Displays
+    Property Tree Widget:
+      Expanded: ~
+      Splitter Ratio: 0.5
+    Tree Height: 748
   - Class: rviz_common/Views
+    Expanded:
+      - /Current View1
     Name: Views
+    Splitter Ratio: 0.5
 Visualization Manager:
   Class: ""
   Displays:
     - Alpha: 0.5
       Cell Size: 1
       Class: rviz_default_plugins/Grid
+      Color: 160; 160; 164
       Enabled: true
+      Line Style:
+        Line Width: 0.029999999329447746
+        Value: Lines
       Name: Grid
-      Reference Frame: base_link
-    - Class: rviz_default_plugins/LaserScan
+      Normal Cell Count: 0
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Plane: XY
+      Plane Cell Count: 10
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Alpha: 1
+      Autocompute Intensity Bounds: true
+      Autocompute Value Bounds:
+        Max Value: 10
+        Min Value: -10
+        Value: true
+      Axis: Z
+      Channel Name: intensity
+      Class: rviz_default_plugins/LaserScan
+      Color: 255; 255; 255
+      Color Transformer: Intensity
+      Decay Time: 0
       Enabled: true
+      Invert Rainbow: false
+      Max Color: 255; 255; 255
+      Max Intensity: 0
+      Min Color: 0; 0; 0
+      Min Intensity: 0
       Name: LaserScan
-      Topic: /scan
-      Size: 0.05
+      Position Transformer: XYZ
+      Selectable: true
+      Size (Pixels): 3
+      Size (m): 0.009999999776482582
       Style: Points
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /scan
+      Use Fixed Frame: true
+      Use rainbow: true
+      Value: true
     - Class: rviz_default_plugins/Marker
       Enabled: true
       Name: Centerline
-      Topic: /row/centerline
+      Namespaces:
+        row: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /row/centerline
+      Value: true
     - Class: rviz_default_plugins/Marker
       Enabled: true
       Name: Left boundary
-      Topic: /row/left_boundary
+      Namespaces:
+        row: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /row/left_boundary
+      Value: true
     - Class: rviz_default_plugins/Marker
       Enabled: true
       Name: Right boundary
-      Topic: /row/right_boundary
+      Namespaces:
+        row: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /row/right_boundary
+      Value: true
     - Class: rviz_default_plugins/TF
       Enabled: true
+      Frame Timeout: 15
+      Frames:
+        All Enabled: true
+        axle_link:
+          Value: true
+        base_link:
+          Value: true
+        chassis_link:
+          Value: true
+        default_mount:
+          Value: true
+        front_cover_link:
+          Value: true
+        front_left_wheel_link:
+          Value: true
+        front_lights_link:
+          Value: true
+        front_right_wheel_link:
+          Value: true
+        front_rocker_link:
+          Value: true
+        imu_0_link:
+          Value: true
+        left_side_cover_link:
+          Value: true
+        lidar2d_0_laser:
+          Value: true
+        lidar2d_0_link:
+          Value: true
+        odom:
+          Value: true
+        do100_0000/robot/base_link/lidar2d_0:
+          Value: true
+        rear_cover_link:
+          Value: true
+        rear_left_wheel_link:
+          Value: true
+        rear_lights_link:
+          Value: true
+        rear_right_wheel_link:
+          Value: true
+        rear_rocker_link:
+          Value: true
+        right_side_cover_link:
+          Value: true
+        riser_link:
+          Value: true
+        top_link:
+          Value: true
+      Marker Scale: 1
       Name: TF
+      Show Arrows: true
+      Show Axes: true
+      Show Names: false
+      Tree:
+        base_link:
+          chassis_link:
+            axle_link:
+              front_rocker_link:
+                front_left_wheel_link:
+                  {}
+                front_right_wheel_link:
+                  {}
+              rear_rocker_link:
+                rear_left_wheel_link:
+                  {}
+                rear_right_wheel_link:
+                  {}
+            front_cover_link:
+              {}
+            front_lights_link:
+              {}
+            imu_0_link:
+              {}
+            left_side_cover_link:
+              {}
+            lidar2d_0_link:
+              lidar2d_0_laser:
+                {}
+              do100_0000/robot/base_link/lidar2d_0:
+                {}
+            rear_cover_link:
+              {}
+            rear_lights_link:
+              {}
+            right_side_cover_link:
+              {}
+            riser_link:
+              default_mount:
+                {}
+              top_link:
+                {}
+        odom:
+          {}
+      Update Interval: 0
+      Value: true
   Enabled: true
   Global Options:
-    Background Color: 0.8; 0.8; 0.8
-    Fixed Frame: base_link
+    Background Color: 48; 48; 48
+    Fixed Frame: odom
     Frame Rate: 30
   Name: root
-  Tools: []
+  Tools:
+    - Class: rviz_default_plugins/Interact
+      Hide Inactive Objects: true
+    - Class: rviz_default_plugins/Measure
+      Line color: 128; 128; 0
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: goal_pose
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 8
-      Focal Point: 2; 0; 0
+      Distance: 12.052140235900879
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: -0.5203818678855896
+        Y: -0.22655697166919708
+        Z: 0.33176326751708984
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Invert Z Axis: false
       Name: Current View
-      Pitch: 0.6
-      Yaw: 1.57
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 1.334999442100525
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz_default_plugins)
+      Yaw: 2.805002450942993
+    Saved:
+      - Class: rviz_default_plugins/Orbit
+        Distance: 12.052140235900879
+        Enable Stereo Rendering:
+          Stereo Eye Separation: 0.05999999865889549
+          Stereo Focal Distance: 1
+          Swap Stereo Eyes: false
+          Value: false
+        Focal Point:
+          X: -0.5203818678855896
+          Y: -0.22655697166919708
+          Z: 0.33176326751708984
+        Focal Shape Fixed Size: true
+        Focal Shape Size: 0.05000000074505806
+        Invert Z Axis: false
+        Name: Orbit
+        Near Clip Distance: 0.009999999776482582
+        Pitch: 1.334999442100525
+        Target Frame: <Fixed Frame>
+        Value: Orbit (rviz_default_plugins)
+        Yaw: 2.805002450942993
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 900
-  Width: 1400
+  Height: 1881
+  Hide Left Dock: false
+  Hide Right Dock: false
+  QMainWindow State: 000000ff00000000fd000000010000000000000316000006bdfc0200000002fb000000100044006900730070006c006100790073010000006e000003e40000018200fffffffb0000000a00560069006500770073010000045e000002cd0000013200ffffff000005d5000006bd00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Views:
+    collapsed: false
+  Width: 2295
+  X: 651
+  Y: 458
