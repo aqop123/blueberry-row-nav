@@ -23,6 +23,7 @@ setup(
     entry_points={
         'console_scripts': [
             'row_navigation = blueberry_row_nav.navigation_node:main',
+            'row_navigation_viz = blueberry_row_nav.visualization_node:main',
         ],
     },
 )

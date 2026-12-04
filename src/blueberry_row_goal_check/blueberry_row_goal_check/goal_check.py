@@ -1,24 +1,14 @@
 """Eight-item full-envelope precheck applied before any motor is driven."""
 
 import math
-from dataclasses import dataclass
 from typing import Optional
 
 from geometry_msgs.msg import PoseStamped
 
-from blueberry_row_nav_common.geometry import (
-    forward_corridor_blocked, lateral_sweep_blocked)
-from blueberry_row_perception.perception import RowObservation
+from blueberry_row_nav_common.status import Reason
+from blueberry_row_nav_common.types import GoalCheckResult, RowObservation
 
-
-@dataclass
-class GoalCheckResult:
-    accepted: bool = False
-    reason: str = ''
-    zero_motion: bool = False
-    x: float = 0.0
-    y: float = 0.0
-    yaw: float = 0.0
+from .envelope import forward_corridor_blocked, lateral_sweep_blocked
 
 
 def quaternion_to_yaw(orientation) -> float:
@@ -43,17 +33,17 @@ class GoalCheck:
 
         # 1. frame_id and numeric validity
         if goal.header.frame_id.strip('/') != 'base_link':
-            result.reason = 'INVALID_FRAME'
+            result.reason = Reason.INVALID_FRAME
             return result
         try:
             dx = goal.pose.position.x
             dy = goal.pose.position.y
             dpsi = quaternion_to_yaw(goal.pose.orientation)
         except (TypeError, ValueError):
-            result.reason = 'INVALID_NUMBER'
+            result.reason = Reason.INVALID_NUMBER
             return result
         if not all(math.isfinite(value) for value in (dx, dy, dpsi)):
-            result.reason = 'INVALID_NUMBER'
+            result.reason = Reason.INVALID_NUMBER
             return result
 
         # 2. zero-motion request: stay still, no automatic realignment
@@ -66,20 +56,20 @@ class GoalCheck:
 
         # 3. sensor freshness and perception availability
         if scan_time is None or vel_time is None:
-            result.reason = 'SENSOR_MISSING'
+            result.reason = Reason.SENSOR_MISSING
             return result
-        if (now - scan_time > params.scan_timeout
-                or now - vel_time > params.vel_timeout):
-            result.reason = 'SENSOR_TIMEOUT'
+        if (now - scan_time > params.goal_scan_timeout
+                or now - vel_time > params.goal_vel_timeout):
+            result.reason = Reason.SENSOR_TIMEOUT
             return result
         if translating and (observation is None or not observation.percep_ok
                             or not observation.centerline_valid):
-            result.reason = 'PERCEPTION_UNAVAILABLE'
+            result.reason = Reason.PERCEPTION_UNAVAILABLE
             return result
 
         # 4. single-trip limits
         if abs(dx) > params.max_goal_x or abs(dy) > params.max_goal_y:
-            result.reason = 'GOAL_LIMIT_EXCEEDED'
+            result.reason = Reason.GOAL_LIMIT_EXCEEDED
             return result
 
         points = observation.points if observation is not None else []
@@ -87,25 +77,25 @@ class GoalCheck:
 
         # 5. forward corridor
         if dx > params.x_tol:
-            if envelope is not None and envelope.front <= params.front_stop_dist:
-                result.reason = 'FRONT_BLOCKED'
+            if envelope is not None and envelope.front <= params.goal_front_stop_dist:
+                result.reason = Reason.FRONT_BLOCKED
                 return result
             if forward_corridor_blocked(points, params, dx):
-                result.reason = 'FRONT_CORRIDOR_BLOCKED'
+                result.reason = Reason.FRONT_CORRIDOR_BLOCKED
                 return result
 
         # 6. reverse corridor
         if dx < -params.x_tol:
             if not params.has_rear_scan:
-                result.reason = 'NO_REAR_SCAN'
+                result.reason = Reason.NO_REAR_SCAN
                 return result
-            if envelope is not None and envelope.rear <= params.rear_stop_dist:
-                result.reason = 'REAR_BLOCKED'
+            if envelope is not None and envelope.rear <= params.goal_rear_stop_dist:
+                result.reason = Reason.REAR_BLOCKED
                 return result
 
         # 7. full lateral swept rectangle
         if abs(dy) > params.y_tol and lateral_sweep_blocked(points, params, dy):
-            result.reason = 'LATERAL_SWEEP_BLOCKED'
+            result.reason = Reason.LATERAL_SWEEP_BLOCKED
             return result
 
         # 8. rotation swept disc and wall clearance
@@ -118,15 +108,15 @@ class GoalCheck:
             and abs(observation.heading_error) > params.yaw_tol)
         if needs_rotation:
             if envelope is not None and envelope.rot_min <= envelope.rot_radius:
-                result.reason = 'ROTATION_DISC_BLOCKED'
+                result.reason = Reason.ROTATION_DISC_BLOCKED
                 return result
             if (observation is not None and observation.centerline_valid
                     and envelope is not None):
                 if observation.left_valid and abs(observation.d_L) <= envelope.rot_radius:
-                    result.reason = 'ROTATION_LEFT_WALL_BLOCKED'
+                    result.reason = Reason.ROTATION_LEFT_WALL_BLOCKED
                     return result
                 if observation.right_valid and abs(observation.d_R) <= envelope.rot_radius:
-                    result.reason = 'ROTATION_RIGHT_WALL_BLOCKED'
+                    result.reason = Reason.ROTATION_RIGHT_WALL_BLOCKED
                     return result
 
         result.accepted = True

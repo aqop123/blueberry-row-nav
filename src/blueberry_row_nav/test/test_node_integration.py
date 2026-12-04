@@ -11,6 +11,7 @@ from std_msgs.msg import String
 
 from blueberry_row_nav.navigation_node import RowNavigationNode
 from blueberry_row_nav_common.testing import make_scan
+from blueberry_row_perception.perception_node import RowPerceptionNode
 
 
 class SensorSimulator(Node):
@@ -52,9 +53,11 @@ def test_node_moves_single_axis_and_completes():
 
     rclpy.init()
     node = RowNavigationNode()
+    perception = RowPerceptionNode()
     simulator = SensorSimulator()
     executor = SingleThreadedExecutor()
     executor.add_node(node)
+    executor.add_node(perception)
     executor.add_node(simulator)
 
     commands = []
@@ -66,7 +69,7 @@ def test_node_moves_single_axis_and_completes():
     goal_pub = node.create_publisher(PoseStamped, '/custom_goal', 10)
 
     try:
-        spin_for(executor, 0.4)
+        spin_for(executor, 0.6)
         commands.clear()
         goal_pub.publish(make_goal(0.30, 0.0, 0.0))
 
@@ -88,8 +91,10 @@ def test_node_moves_single_axis_and_completes():
         assert abs(commands[-1].angular.z) < 1e-12
     finally:
         executor.remove_node(node)
+        executor.remove_node(perception)
         executor.remove_node(simulator)
         node.destroy_node()
+        perception.destroy_node()
         simulator.destroy_node()
         rclpy.shutdown()
 
@@ -99,16 +104,18 @@ def test_zero_goal_keeps_all_axes_zero():
 
     rclpy.init()
     node = RowNavigationNode()
+    perception = RowPerceptionNode()
     simulator = SensorSimulator()
     executor = SingleThreadedExecutor()
     executor.add_node(node)
+    executor.add_node(perception)
     executor.add_node(simulator)
     commands = []
     node.create_subscription(Twist, '/cmd_vel',
                              lambda msg: commands.append(msg), 10)
     goal_pub = node.create_publisher(PoseStamped, '/custom_goal', 10)
     try:
-        spin_for(executor, 0.4)
+        spin_for(executor, 0.6)
         commands.clear()
         goal_pub.publish(make_goal(0.0, 0.0, 0.0))
         spin_for(executor, 0.4)
@@ -117,7 +124,9 @@ def test_zero_goal_keeps_all_axes_zero():
                    and command.angular.z == 0.0 for command in commands)
     finally:
         executor.remove_node(node)
+        executor.remove_node(perception)
         executor.remove_node(simulator)
         node.destroy_node()
+        perception.destroy_node()
         simulator.destroy_node()
         rclpy.shutdown()

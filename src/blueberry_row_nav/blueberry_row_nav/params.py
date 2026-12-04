@@ -10,11 +10,6 @@ from blueberry_row_perception.params import PARAM_SPECS as PERCEPTION_SPECS
 PARAM_SPECS = {
     'feedback_vel_topic': ('/feedback_vel', str),
     'control_rate': (20.0, float),
-    # Optional visualization-only frame.  When non-empty, every accepted goal
-    # re-anchors <temp_odom_frame> to the robot's current pose in
-    # <odom_frame>, so RViz can show motion relative to the command origin.
-    'temp_odom_frame': ('', str),
-    'odom_frame': ('odom', str),
 }
 
 ALL_SPEC_GROUPS = (

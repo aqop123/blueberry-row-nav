@@ -1,22 +1,22 @@
 """Single-axis time-divisible navigation state machine and watchdogs."""
 
 import math
-from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from blueberry_row_goal_check.goal_check import GoalCheckResult
 from blueberry_row_nav_common.geometry import clamp
+from blueberry_row_nav_common.status import NavState, Reason
+from blueberry_row_nav_common.types import (
+    ControlOutput, GoalCheckResult, RowObservation)
 from blueberry_row_odom.odom import TempOdom
-from blueberry_row_perception.perception import RowObservation
 
-IDLE = 'IDLE'
-GOAL_CHECK = 'GOAL_CHECK'
-AXIS_SWITCH = 'AXIS_SWITCH'
-ALIGN_CENTERLINE = 'ALIGN_CENTERLINE'
-SHIFT_Y = 'SHIFT_Y'
-MOVE_X = 'MOVE_X'
-FINAL_YAW = 'FINAL_YAW'
-SAFETY_STOP = 'SAFETY_STOP'
+IDLE = NavState.IDLE
+GOAL_CHECK = NavState.GOAL_CHECK
+AXIS_SWITCH = NavState.AXIS_SWITCH
+ALIGN_CENTERLINE = NavState.ALIGN_CENTERLINE
+SHIFT_Y = NavState.SHIFT_Y
+MOVE_X = NavState.MOVE_X
+FINAL_YAW = NavState.FINAL_YAW
+SAFETY_STOP = NavState.SAFETY_STOP
 
 MOVING_STATES = (ALIGN_CENTERLINE, SHIFT_Y, MOVE_X, FINAL_YAW)
 PERCEPTION_STATES = (ALIGN_CENTERLINE, SHIFT_Y, MOVE_X)
@@ -33,15 +33,6 @@ PHASE_AXIS = {
     FINAL_YAW: 'Z',
 }
 CMD_KEY = {'X': 'x', 'Y': 'y', 'Z': 'z'}
-
-
-@dataclass
-class ControlOutput:
-    vx: float = 0.0
-    vy: float = 0.0
-    wz: float = 0.0
-    state: str = IDLE
-    reason: str = ''
 
 
 class NavigationStateMachine:
@@ -62,11 +53,15 @@ class NavigationStateMachine:
         self.stall_start: Optional[float] = None
         self.command = {'x': 0.0, 'y': 0.0, 'z': 0.0}
         self.latest_observation: Optional[RowObservation] = None
+        self.last_now = 0.0
+        self.event = ''
 
     def accept_goal(self, goal: GoalCheckResult, observation: Optional[RowObservation],
                     now: float) -> ControlOutput:
         params = self.params
         self.latest_observation = observation
+        self.last_now = now
+        self.event = ''
         self.reset_command()
         self.stall_start = None
         self.paused = False
@@ -74,7 +69,7 @@ class NavigationStateMachine:
         if goal.zero_motion:
             self.odom.deactivate()
             self.state = IDLE
-            self.reason = 'ZERO_GOAL'
+            self.reason = Reason.ZERO_GOAL
             return self.output()
 
         self.odom.reset(goal.x, goal.y, goal.yaw)
@@ -107,16 +102,18 @@ class NavigationStateMachine:
              vel_ok: bool) -> ControlOutput:
         params = self.params
         self.latest_observation = observation
+        self.last_now = now
+        self.event = ''
         if not scan_ok:
-            return self.stop('SCAN_TIMEOUT')
+            return self.stop(Reason.SCAN_TIMEOUT)
         if not vel_ok:
-            return self.stop('VEL_TIMEOUT')
+            return self.stop(Reason.VEL_TIMEOUT)
         if self.state in PERCEPTION_STATES and observation is not None \
                 and not observation.percep_ok:
             return self.stop(observation.percep_code)
 
         if self.state in PERCEPTION_STATES and observation is None:
-            return self.stop('PERCEPTION_UNAVAILABLE')
+            return self.stop(Reason.PERCEPTION_UNAVAILABLE)
 
         if self.state == AXIS_SWITCH:
             self.switch_trusted = self.check_axis_switch(
@@ -136,9 +133,15 @@ class NavigationStateMachine:
             return self.output()
 
         if self.state == AXIS_SWITCH:
+            actual = self.axis_velocity(velocity, self.switch_axis)
             if self.switch_trusted:
                 self.switch_confirm += 1
                 if self.switch_confirm >= params.axis_switch_confirm_frames:
+                    self.event = (
+                        f'AXIS_SWITCH_OK axis={self.switch_axis} '
+                        f'next={self.pending_phase} '
+                        f'elapsed={now - self.switch_start:.2f}s '
+                        f'actual={actual:+.3f}')
                     if self.axis_target_reached(self.pending_phase, observation):
                         self.advance(now)
                         return self.output()
@@ -151,11 +154,17 @@ class NavigationStateMachine:
             else:
                 self.command_minimum(self.switch_axis, self.switch_direction)
                 if now - self.switch_start > params.axis_switch_timeout:
-                    return self.stop('AXIS_SWITCH_TIMEOUT')
+                    self.event = (
+                        f'AXIS_SWITCH_TIMEOUT axis={self.switch_axis} '
+                        f'next={self.pending_phase} '
+                        f'elapsed={now - self.switch_start:.2f}s '
+                        f'actual={actual:+.3f} '
+                        f'thresh={params.axis_switch_move_thresh:.3f}')
+                    return self.stop(Reason.AXIS_SWITCH_TIMEOUT)
                 return self.output()
 
         if self.check_stall(now, velocity):
-            return self.stop('STALL')
+            return self.stop(Reason.STALL)
 
         return self.control_active_phase(now, dt, observation, velocity)
 
@@ -207,7 +216,7 @@ class NavigationStateMachine:
                 return self.output()
             envelope = observation.envelope if observation is not None else None
             if envelope is not None and envelope.rot_min < envelope.rot_radius:
-                return self.stop('ROTATION_DISC_BLOCKED')
+                return self.stop(Reason.ROTATION_DISC_BLOCKED)
             raw = params.kp_yaw * errors.eyaw - params.kd_yaw * velocity[2]
 
         self.set_axis_command(axis, raw, dt)
@@ -245,6 +254,8 @@ class NavigationStateMachine:
         self.switch_confirm = 0
         self.switch_trusted = False
         self.stall_start = None
+        self.event = (f'AXIS_SWITCH_START axis={axis} '
+                      f'dir={direction:+.0f} next={next_phase}')
         self.command_minimum(axis, direction)
 
     def advance(self, now: float):
@@ -274,7 +285,7 @@ class NavigationStateMachine:
         self.reset_command()
         self.odom.deactivate()
         self.state = IDLE
-        self.reason = 'GOAL_REACHED'
+        self.reason = Reason.GOAL_REACHED
         self.active_axis = None
 
     def check_side_clearance(self, error: float,
@@ -283,9 +294,9 @@ class NavigationStateMachine:
             return
         envelope = observation.envelope
         if error > 0.0 and envelope.left_clear < self.params.side_stop_dist:
-            self.stop('SIDE_CLEARANCE_LEFT')
+            self.stop(Reason.SIDE_CLEARANCE_LEFT)
         if error < 0.0 and envelope.right_clear < self.params.side_stop_dist:
-            self.stop('SIDE_CLEARANCE_RIGHT')
+            self.stop(Reason.SIDE_CLEARANCE_RIGHT)
 
     def forward_corridor_scale(self, error: float,
                                observation: Optional[RowObservation]) -> float:
@@ -356,9 +367,39 @@ class NavigationStateMachine:
         self.state = SAFETY_STOP
         self.reason = reason
         self.stall_start = None
+        self.event = self.event or f'SAFETY_STOP reason={reason}'
         return self.output()
+
+    @staticmethod
+    def axis_velocity(velocity: Tuple[float, float, float],
+                      axis: Optional[str]) -> float:
+        if axis is None:
+            return 0.0
+        return {'X': velocity[0], 'Y': velocity[1], 'Z': velocity[2]}[axis]
+
+    def telemetry(self) -> dict:
+        telemetry = {
+            'active_axis': self.active_axis,
+            'pending_phase': self.pending_phase,
+            'axis_switch_elapsed': (
+                round(self.last_now - self.switch_start, 3)
+                if self.state == AXIS_SWITCH else None),
+            'axis_switch_confirm': self.switch_confirm,
+            'axis_switch_trusted': self.switch_trusted,
+            'odom_active': self.odom.active,
+            'goal': {'x': self.odom.goal_x, 'y': self.odom.goal_y,
+                     'yaw': self.odom.goal_yaw},
+        }
+        if self.odom.active:
+            errors = self.odom.body_errors()
+            telemetry['errors'] = {'ex': errors.ex, 'ey': errors.ey,
+                                   'eyaw': errors.eyaw}
+        else:
+            telemetry['errors'] = None
+        return telemetry
 
     def output(self) -> ControlOutput:
         return ControlOutput(
             vx=self.command['x'], vy=self.command['y'], wz=self.command['z'],
-            state=self.state, reason=self.reason)
+            state=self.state, reason=self.reason, event=self.event,
+            telemetry=self.telemetry())

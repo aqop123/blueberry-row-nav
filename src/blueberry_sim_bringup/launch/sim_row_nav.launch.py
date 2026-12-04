@@ -2,9 +2,7 @@
 
 import os
 import shutil
-import signal
 import subprocess
-import time
 from pathlib import Path
 
 import yaml
@@ -24,181 +22,20 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from blueberry_sim_bringup.world_optimizer import optimize_world_text
-
-GENERATORS = (
-    ('clearpath_generator_common', 'generate_description'),
-    ('clearpath_generator_common', 'generate_semantic_description'),
-    ('clearpath_generator_gz', 'generate_launch'),
-    ('clearpath_generator_gz', 'generate_param'),
+from blueberry_row_perception.params import node_overrides
+from blueberry_sim_bringup.prepare import (
+    kill_stale_gazebo,
+    patch_platform_service,
+    prepare_robot_description,
+    prepare_world,
 )
-
-GAZEBO_COMMAND_PATTERNS = (
-    'ign gazebo',
-    'ign-gazebo',
-    'gz sim',
-    'gzsim',
-    'gzserver',
-    'gzclient',
-    'gazebo --verbose',
-)
-
-
-def _list_processes():
-    result = subprocess.run(
-        ['ps', '-eo', 'pid=,ppid=,args='], text=True, capture_output=True)
-    if result.returncode != 0:
-        return {}
-    processes = {}
-    for line in result.stdout.splitlines():
-        fields = line.strip().split(None, 2)
-        if len(fields) == 3:
-            processes[int(fields[0])] = (int(fields[1]), fields[2])
-    return processes
-
-
-def _ancestor_pids(pid, processes):
-    ancestors = set()
-    while pid in processes and pid not in ancestors:
-        ancestors.add(pid)
-        pid = processes[pid][0]
-    return ancestors
-
-
-def _kill_stale_gazebo():
-    """Terminate leftover Gazebo launches before starting a new simulation."""
-    processes = _list_processes()
-    protected = _ancestor_pids(os.getpid(), processes)
-    targets = {
-        pid for pid, (_, command) in processes.items()
-        if pid not in protected
-        and any(pattern in command for pattern in GAZEBO_COMMAND_PATTERNS)
-    }
-    # A Gazebo process is normally started by a `ros2 launch` that also owns
-    # the bridges and other sim nodes.  Kill that whole stale launch tree so
-    # no orphaned helpers keep holding ports/topics.
-    roots = set(targets)
-    for target in targets:
-        node = target
-        while node in processes and node not in protected:
-            ppid, command = processes[node]
-            if 'ros2 launch' in command:
-                roots.add(node)
-            node = ppid
-    targets = roots
-
-    changed = True
-    while changed:
-        changed = False
-        for pid, (ppid, _) in processes.items():
-            if ppid in targets and pid not in protected and pid not in targets:
-                targets.add(pid)
-                changed = True
-
-    if not targets:
-        return []
-
-    for pid in targets:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError):
-            pass
-
-    deadline = time.monotonic() + 3.0
-    remaining = set(targets)
-    while remaining and time.monotonic() < deadline:
-        for pid in list(remaining):
-            try:
-                os.kill(pid, 0)
-            except (ProcessLookupError, PermissionError):
-                remaining.discard(pid)
-        if remaining:
-            time.sleep(0.1)
-    for pid in remaining:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
-    return sorted(targets)
-
-
-def _run_generator(package, executable, setup_path):
-    command = ['ros2', 'run', package, executable, '-s', str(setup_path)]
-    result = subprocess.run(command, text=True, capture_output=True)
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"{' '.join(command)} failed:\n{result.stdout}{result.stderr}")
-
-
-def _prepare_robot_description(setup_path, use_sim_time):
-    """Expand xacro, replace ros2_control with Ignition's VelocityControl.
-
-    cmd_vel directly drives the base_link for ideal 3-axis omnidirectional
-    motion: X, Y and yaw.  Wheel friction physics is bypassed so the
-    single-axis navigation can be validated reliably.
-    """
-    for package, executable in GENERATORS:
-        _run_generator(package, executable, setup_path)
-
-    config = yaml.safe_load((setup_path / 'robot.yaml').read_text()) or {}
-    namespace = (config.get('system', {}).get('ros2', {})
-                 .get('namespace', '') or '')
-    control_yaml = setup_path / 'platform' / 'config' / 'control.yaml'
-
-    source = setup_path / 'robot.urdf.xacro'
-    command = [
-        shutil.which('xacro') or 'xacro',
-        str(source),
-        f'is_sim:={use_sim_time}',
-        f'gazebo_controllers:={control_yaml}',
-        f'namespace:={namespace}',
-        'use_fake_hardware:=false',
-        'use_manipulation_controllers:=false',
-        'use_platform_controllers:=true',
-    ]
-    expanded = subprocess.run(
-        command, text=True, capture_output=True, check=True).stdout
-
-    import xml.etree.ElementTree as ET
-    root = ET.fromstring(expanded)
-
-    # Remove ros2_control: its mecanum controller cannot move sideways on
-    # Ignition 6, and it would fight VelocityControl over the wheel joints.
-    for plugin in list(root.iter('plugin')):
-        if 'IgnitionROS2ControlPlugin' in plugin.get('name', ''):
-            for parent in root.iter():
-                if plugin in list(parent):
-                    parent.remove(plugin)
-                    break
-
-    # Put the system plugin in the root <gazebo> that already has
-    # PosePublisher; Clearpath URDFs contain several root-level <gazebo>
-    # blocks and only that one is reliably loaded as model plugins.
-    gazebo_root = None
-    for candidate in root.findall('gazebo'):
-        if candidate.get('reference') is not None:
-            continue
-        if any('PosePublisher' in p.get('name', '')
-               for p in candidate.findall('plugin')):
-            gazebo_root = candidate
-            break
-    if gazebo_root is None:
-        gazebo_root = ET.SubElement(root, 'gazebo')
-
-    plugin = ET.SubElement(gazebo_root, 'plugin')
-    plugin.set('filename', 'ignition-gazebo-velocity-control-system')
-    plugin.set('name', 'ignition::gazebo::systems::VelocityControl')
-    ET.SubElement(plugin, 'topic').text = f'/model/{namespace}/robot/cmd_vel'
-
-    patched = ET.tostring(root, encoding='unicode')
-    source.write_text(patched, encoding='utf-8')
-    # Also save the fully expanded URDF for `ros_gz_sim create -string`.
-    (setup_path / 'robot.expanded.urdf').write_text(patched, encoding='utf-8')
-    return patched
 
 
 def prepare_simulation(context):
-    killed_pids = _kill_stale_gazebo()
+    kill_stale = (LaunchConfiguration('kill_stale')
+                  .perform(context).strip().lower()
+                  not in ('false', '0', 'no', 'off'))
+    killed_pids = kill_stale_gazebo() if kill_stale else []
     share = Path(get_package_share_directory('blueberry_sim_bringup'))
     setup_path = Path(
         LaunchConfiguration('setup_path').perform(context)).expanduser()
@@ -214,8 +51,10 @@ def prepare_simulation(context):
                       .perform(context).strip().lower()
                       not in ('false', '0', 'no', 'off'))
     if optimize_robot:
-        _prepare_robot_description(setup_path, use_sim_time_value)
-    generate_description = 'false' if optimize_robot else 'true'
+        prepare_robot_description(setup_path, use_sim_time_value)
+    # Drop the stock ros2_control controllers: VelocityControl drives the
+    # chassis and the spawner would only time out with a FATAL log line.
+    patch_platform_service(setup_path)
     robot_config = yaml.safe_load((setup_path / 'robot.yaml').read_text()) or {}
     robot_namespace = (robot_config.get('system', {}).get('ros2', {})
                        .get('namespace', '') or '')
@@ -223,17 +62,11 @@ def prepare_simulation(context):
 
     world_name = LaunchConfiguration('world_name').perform(context)
     worlds_dir = share / 'worlds'
-    runtime_dir = Path.home() / '.ros' / 'blueberry_sim' / 'worlds'
-    runtime_dir.mkdir(parents=True, exist_ok=True)
-    world_text = (worlds_dir / world_name).read_text(encoding='utf-8')
-    world_text = world_text.replace(
-        '@HEIGHTMAP_PATH@', str(worlds_dir / 'virtual_maize_field_heightmap.png'))
-    optimize = LaunchConfiguration('optimize_world').perform(context).lower()
-    summary = {'heightmap_removed': False, 'static_plants': 0}
-    if optimize not in ('false', '0', 'no', 'off'):
-        world_text, summary = optimize_world_text(world_text)
-    world_file = runtime_dir / world_name
-    world_file.write_text(world_text, encoding='utf-8')
+    optimize_world = (LaunchConfiguration('optimize_world')
+                      .perform(context).strip().lower()
+                      not in ('false', '0', 'no', 'off'))
+    world_file, summary = prepare_world(
+        worlds_dir, world_name, optimize_world)
 
     resource_paths = [get_package_share_directory('virtual_maize_field')]
     for prefix in os.environ.get('AMENT_PREFIX_PATH', '').split(':'):
@@ -251,7 +84,7 @@ def prepare_simulation(context):
             str(Path(get_package_share_directory('virtual_maize_field'))
                 / 'launch' / 'simulation.launch.py')),
         launch_arguments={
-            'world_path': str(runtime_dir),
+            'world_path': str(world_file.parent),
             'world_name': world_name,
             'use_sim_time': use_sim_time,
             'paused': LaunchConfiguration('paused'),
@@ -337,6 +170,26 @@ def prepare_simulation(context):
                     str(share / 'config' / 'sim_nav_params.yaml')],
         remappings=[('/cmd_vel', f'/{robot_namespace}/cmd_vel')],
     )
+    nav_section = yaml.safe_load(
+        (share / 'config' / 'sim_nav_params.yaml').read_text()
+    )['row_navigation']['ros__parameters']
+    perception = Node(
+        package='blueberry_row_perception',
+        executable='row_perception',
+        name='row_perception',
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time,
+                     'perception_rate': 20.0},
+                    node_overrides(nav_section)],
+    )
+    navigation_viz = Node(
+        package='blueberry_row_nav',
+        executable='row_navigation_viz',
+        name='row_navigation_viz',
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time},
+                    str(share / 'config' / 'sim_nav_params.yaml')],
+    )
     diagnostics = Node(
         package='blueberry_sim_bringup',
         executable='sim_diagnostics',
@@ -394,6 +247,8 @@ def prepare_simulation(context):
         bridge,
         ground_truth_bridge,
         navigation,
+        perception,
+        navigation_viz,
         diagnostics,
         tf_relay,
         rviz,
@@ -430,5 +285,9 @@ def generate_launch_description():
         DeclareLaunchArgument('spawn_yaw', default_value='1.5707963267948966'),
         DeclareLaunchArgument('vel_noise_std', default_value='0.005'),
         DeclareLaunchArgument('vel_delay_ms', default_value='40.0'),
+        DeclareLaunchArgument(
+            'kill_stale', default_value='true',
+            description='Terminate leftover Gazebo launches before starting. '
+                        'Disable when another simulator session must survive.'),
     ]
     return LaunchDescription(arguments + [OpaqueFunction(function=prepare_simulation)])

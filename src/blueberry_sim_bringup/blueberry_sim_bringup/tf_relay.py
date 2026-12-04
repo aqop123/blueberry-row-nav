@@ -35,6 +35,17 @@ def _join(namespace: str, topic: str) -> str:
     return f'/{namespace}/{topic}' if namespace else f'/{topic}'
 
 
+def build_world_transform(transform, stamp, odom_frame: str,
+                          base_frame: str) -> TransformStamped:
+    """Wrap a ground-truth pose as an ``odom -> base_link`` transform."""
+    world = TransformStamped()
+    world.header.stamp = stamp
+    world.header.frame_id = odom_frame
+    world.child_frame_id = base_frame
+    world.transform = transform
+    return world
+
+
 class TfRelay(Node):
     def __init__(self):
         super().__init__('tf_relay')
@@ -99,11 +110,9 @@ class TfRelay(Node):
         for transform in msg.transforms:
             if transform.child_frame_id.strip('/') != self.truth_frame:
                 continue
-            world = TransformStamped()
-            world.header.stamp = self.get_clock().now().to_msg()
-            world.header.frame_id = self.odom_frame
-            world.child_frame_id = self.base_frame
-            world.transform = transform.transform
+            world = build_world_transform(
+                transform.transform, self.get_clock().now().to_msg(),
+                self.odom_frame, self.base_frame)
             self._tf_pub.publish(TFMessage(transforms=[world]))
             return
 

@@ -17,6 +17,25 @@ from std_srvs.srv import SetBool
 from tf2_msgs.msg import TFMessage
 
 
+def body_twist(previous, current, dt):
+    """Twist between two planar poses ``(x, y, yaw)`` in the previous body frame."""
+    x1, y1, yaw1 = previous
+    x2, y2, yaw2 = current
+    dx = x2 - x1
+    dy = y2 - y1
+    # Wrapped yaw difference, NOT the difference of sin/cos values:
+    # atan2(sin(y2)-sin(y1), cos(y2)-cos(y1)) is not the rotation between the
+    # two angles and degenerates near +-90 degrees.
+    dyaw = math.atan2(math.sin(yaw2 - yaw1), math.cos(yaw2 - yaw1))
+    cos_y = math.cos(yaw1)
+    sin_y = math.sin(yaw1)
+    return (
+        (dx * cos_y + dy * sin_y) / dt,
+        (-dx * sin_y + dy * cos_y) / dt,
+        dyaw / dt,
+    )
+
+
 class FeedbackVelocityBridge(Node):
     def __init__(self):
         super().__init__('feedback_vel_bridge')
@@ -121,19 +140,10 @@ class FeedbackVelocityBridge(Node):
                 x, y, last_yaw, last_time = self.last_truth
                 dt = now - last_time
                 if dt > 1e-4:
-                    dx = t.translation.x - x
-                    dy = t.translation.y - y
-                    # Wrapped yaw difference, NOT the difference of sin/cos
-                    # values: atan2(sin(y2)-sin(y1), cos(y2)-cos(y1)) is not
-                    # the rotation between the two angles and degenerates
-                    # near +-90 degrees.
-                    dyaw = math.atan2(
-                        math.sin(yaw - last_yaw), math.cos(yaw - last_yaw))
-                    cos_y = math.cos(last_yaw)
-                    sin_y = math.sin(last_yaw)
-                    vx = (dx * cos_y + dy * sin_y) / dt
-                    vy = (-dx * sin_y + dy * cos_y) / dt
-                    dw = dyaw / dt
+                    vx, vy, dw = body_twist(
+                        (x, y, last_yaw),
+                        (t.translation.x, t.translation.y, yaw),
+                        dt)
                     twist = Twist()
                     twist.linear.x = vx
                     twist.linear.y = vy

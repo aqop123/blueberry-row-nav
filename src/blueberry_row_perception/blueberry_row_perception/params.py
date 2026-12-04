@@ -1,5 +1,7 @@
 """Parameters owned by the row perception package."""
 
+from blueberry_row_nav_common.params import PARAM_SPECS as COMMON_SPECS
+
 PARAM_SPECS = {
     'row_width': (1.50, float),
     'roi_x_min': (0.25, float),
@@ -8,6 +10,7 @@ PARAM_SPECS = {
     'lr_split_deadzone': (0.05, float),
     'max_line_angle_deg': (35.0, float),
     'ransac_iters': (30, int),
+    'ransac_seed': (7, int),
     'ransac_dist_thresh': (0.06, float),
     'ransac_min_inliers': (10, int),
     'max_fit_rmse': (0.05, float),
@@ -20,3 +23,10 @@ PARAM_SPECS = {
     'conf_stop_thresh': (0.30, float),
     'degraded_speed_scale': (0.50, float),
 }
+
+NODE_PARAM_KEYS = tuple(COMMON_SPECS) + tuple(PARAM_SPECS)
+
+
+def node_overrides(section: dict) -> dict:
+    """Pick this node's declared parameters out of a shared YAML section."""
+    return {key: section[key] for key in NODE_PARAM_KEYS if key in section}

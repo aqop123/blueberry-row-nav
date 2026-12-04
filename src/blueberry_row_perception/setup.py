@@ -18,4 +18,9 @@ setup(
     description='Row centerline perception package.',
     license='MIT',
     tests_require=['pytest'],
+    entry_points={
+        'console_scripts': [
+            'row_perception = blueberry_row_perception.perception_node:main',
+        ],
+    },
 )

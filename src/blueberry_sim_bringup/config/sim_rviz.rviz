@@ -3,7 +3,9 @@ Panels:
     Help Height: 138
     Name: Displays
     Property Tree Widget:
-      Expanded: ~
+      Expanded:
+        - /TF1
+        - /TF1/Frames1
       Splitter Ratio: 0.5
     Tree Height: 748
   - Class: rviz_common/Views
@@ -109,52 +111,40 @@ Visualization Manager:
       Enabled: true
       Frame Timeout: 15
       Frames:
-        All Enabled: true
-        axle_link:
-          Value: true
+        All Enabled: false
         base_link:
           Value: true
         chassis_link:
-          Value: true
+          Value: false
         default_mount:
-          Value: true
-        front_cover_link:
-          Value: true
-        front_left_wheel_link:
-          Value: true
-        front_lights_link:
-          Value: true
-        front_right_wheel_link:
-          Value: true
-        front_rocker_link:
-          Value: true
+          Value: false
+        do100_0000/robot/base_link/lidar2d_0:
+          Value: false
+        front_0_mount:
+          Value: false
+        front_1_mount:
+          Value: false
+        front_2_mount:
+          Value: false
+        front_bumper_mount:
+          Value: false
         imu_0_link:
-          Value: true
-        left_side_cover_link:
-          Value: true
+          Value: false
         lidar2d_0_laser:
-          Value: true
+          Value: false
         lidar2d_0_link:
-          Value: true
+          Value: false
         odom:
           Value: true
-        do100_0000/robot/base_link/lidar2d_0:
-          Value: true
-        rear_cover_link:
-          Value: true
-        rear_left_wheel_link:
-          Value: true
-        rear_lights_link:
-          Value: true
-        rear_right_wheel_link:
-          Value: true
-        rear_rocker_link:
-          Value: true
-        right_side_cover_link:
-          Value: true
-        riser_link:
-          Value: true
-        top_link:
+        rear_0_mount:
+          Value: false
+        rear_1_mount:
+          Value: false
+        rear_2_mount:
+          Value: false
+        rear_bumper_mount:
+          Value: false
+        temp_odom:
           Value: true
       Marker Scale: 1
       Name: TF
@@ -162,45 +152,30 @@ Visualization Manager:
       Show Axes: true
       Show Names: false
       Tree:
-        base_link:
-          chassis_link:
-            axle_link:
-              front_rocker_link:
-                front_left_wheel_link:
-                  {}
-                front_right_wheel_link:
-                  {}
-              rear_rocker_link:
-                rear_left_wheel_link:
-                  {}
-                rear_right_wheel_link:
-                  {}
-            front_cover_link:
-              {}
-            front_lights_link:
-              {}
-            imu_0_link:
-              {}
-            left_side_cover_link:
-              {}
-            lidar2d_0_link:
-              lidar2d_0_laser:
-                {}
-              do100_0000/robot/base_link/lidar2d_0:
-                {}
-            rear_cover_link:
-              {}
-            rear_lights_link:
-              {}
-            right_side_cover_link:
-              {}
-            riser_link:
-              default_mount:
-                {}
-              top_link:
-                {}
         odom:
-          {}
+          base_link:
+            chassis_link:
+              default_mount:
+                front_0_mount:
+                  front_1_mount:
+                    front_2_mount:
+                      lidar2d_0_link:
+                        do100_0000/robot/base_link/lidar2d_0:
+                          {}
+                        lidar2d_0_laser:
+                          {}
+                rear_0_mount:
+                  rear_1_mount:
+                    rear_2_mount:
+                      {}
+              front_bumper_mount:
+                {}
+              imu_0_link:
+                {}
+              rear_bumper_mount:
+                {}
+          temp_odom:
+            {}
       Update Interval: 0
       Value: true
   Enabled: true
@@ -228,25 +203,25 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 12.052140235900879
+      Distance: 15.07730770111084
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: -0.5203818678855896
-        Y: -0.22655697166919708
-        Z: 0.33176326751708984
+        X: -0.6835463643074036
+        Y: -6.778838157653809
+        Z: 0.3278052806854248
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 1.334999442100525
+      Pitch: 1.5697963237762451
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz_default_plugins)
-      Yaw: 2.805002450942993
+      Yaw: 3.7650046348571777
     Saved:
       - Class: rviz_default_plugins/Orbit
         Distance: 12.052140235900879
@@ -278,5 +253,5 @@ Window Geometry:
   Views:
     collapsed: false
   Width: 2295
-  X: 651
-  Y: 458
+  X: 821
+  Y: 377

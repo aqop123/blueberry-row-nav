@@ -9,13 +9,13 @@
   <buildtool_depend>ament_python</buildtool_depend>
 
   <exec_depend>blueberry_row_nav_common</exec_depend>
-  <exec_depend>blueberry_row_perception</exec_depend>
-  <exec_depend>blueberry_row_goal_check</exec_depend>
   <exec_depend>blueberry_row_odom</exec_depend>
 
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
+  <test_depend>blueberry_row_perception</test_depend>
+  <test_depend>blueberry_row_goal_check</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

@@ -2,14 +2,14 @@
 
 import math
 import random
-from dataclasses import dataclass
-from typing import List, Optional
+from typing import Optional
 
 from sensor_msgs.msg import LaserScan
 
 from blueberry_row_nav_common.geometry import (
-    LineFit, Point, clamp, compute_envelope, fit_line_ransac, normalize_angle,
+    LineFit, clamp, compute_envelope, fit_line_ransac, normalize_angle,
     scan_to_base)
+from blueberry_row_nav_common.types import RowObservation
 
 PERCEP_OK = 'OK'
 PERCEP_LEFT_LOST = 'LEFT_LOST'
@@ -20,37 +20,10 @@ PERCEP_CONF_SLOW = 'CONF_SLOW'
 PERCEP_CONF_STOP = 'CONF_STOP'
 
 
-@dataclass
-class RowObservation:
-    left_valid: bool = False
-    right_valid: bool = False
-    centerline_valid: bool = False
-    percep_code: str = PERCEP_BOTH_LOST
-    percep_ok: bool = False
-    d_C: float = 0.0
-    heading_error: float = 0.0
-    left_inliers: int = 0
-    right_inliers: int = 0
-    left_rmse: float = float('inf')
-    right_rmse: float = float('inf')
-    lr_angle_diff: float = 0.0
-    corridor_width: float = 0.0
-    confidence: float = 0.0
-    speed_scale: float = 0.0
-    d_L: float = 0.0
-    d_R: float = 0.0
-    center_k: float = 0.0
-    center_b: float = 0.0
-    left_line: Optional[LineFit] = None
-    right_line: Optional[LineFit] = None
-    points: List[Point] = None
-    envelope = None
-
-
 class RowPerception:
     def __init__(self, params):
         self.params = params
-        self.rng = random.Random()
+        self.rng = random.Random(params.ransac_seed)
         self.ema_ready = False
         self.ema_d = 0.0
         self.ema_heading = 0.0

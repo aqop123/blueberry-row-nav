@@ -107,6 +107,41 @@ def test_axis_switch_timeout():
     assert output.reason == 'AXIS_SWITCH_TIMEOUT'
 
 
+def test_axis_switch_reports_events_and_telemetry():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+
+    output = state_machine.accept_goal(accepted(y=0.1), observation, 0.0)
+    assert 'AXIS_SWITCH_START' in output.event
+    assert 'axis=Y' in output.event
+    assert output.telemetry['pending_phase'] == SHIFT_Y
+    assert output.telemetry['odom_active'] is True
+
+    output = state_machine.tick(2.0, 0.05, observation, (0.0, 0.0, 0.0),
+                                True, True)
+    assert 'AXIS_SWITCH_TIMEOUT' in output.event
+    assert 'axis=Y' in output.event
+    assert 'actual=+0.000' in output.event
+    assert output.telemetry['odom_active'] is False
+
+
+def test_axis_switch_confirms_with_matching_feedback():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+    state_machine.accept_goal(accepted(y=0.1), observation, 0.0)
+
+    velocity = (0.0, params.vy_min, 0.0)
+    state_machine.tick(0.05, 0.05, observation, velocity, True, True)
+    output = state_machine.tick(0.10, 0.05, observation, velocity, True, True)
+    assert output.state == SHIFT_Y
+    assert 'AXIS_SWITCH_OK' in output.event
+    assert output.telemetry['active_axis'] == 'Y'
+
+
 def test_sensor_and_perception_watchdog():
     params = make_params()
     odom = TempOdom(params)

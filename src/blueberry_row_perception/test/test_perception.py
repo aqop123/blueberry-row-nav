@@ -51,3 +51,16 @@ def test_envelope_and_rotation_radius():
     assert abs(envelope.rot_radius - (math.hypot(0.4, 0.3) + 0.05)) < 1e-9
     assert envelope.rot_min > envelope.rot_radius
     assert envelope.front == float('inf') or envelope.front > 0.0
+
+
+def test_ransac_seed_makes_updates_deterministic():
+    scan = make_scan([0.85, -0.65])
+    first = RowPerception(make_params()).update(scan)
+    second = RowPerception(make_params()).update(scan)
+    assert first.percep_code == second.percep_code == PERCEP_OK
+    assert first.d_C == second.d_C
+    assert first.heading_error == second.heading_error
+    assert first.left_inliers == second.left_inliers
+    assert first.right_inliers == second.right_inliers
+    assert first.center_k == second.center_k
+    assert first.center_b == second.center_b

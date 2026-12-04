@@ -42,6 +42,11 @@ row_navigation:
     has_rear_scan: true
     max_goal_x: 10.0
     max_goal_y: 0.80
+    goal_scan_timeout: 0.30
+    goal_vel_timeout: 0.25
+    goal_front_stop_dist: 0.45
+    goal_rear_stop_dist: 0.45
+    goal_side_stop_dist: 0.22
 
     vx_max: 0.45
     vy_max: 0.25
@@ -71,3 +76,12 @@ row_navigation:
     stall_timeout: 0.50
     stall_cmd_thresh: 0.05
     stall_vel_thresh: 0.01
+
+row_navigation_viz:
+  ros__parameters:
+    observation_topic: "/row/observation"
+    state_topic: "/navigation/state"
+    base_frame: "base_link"
+    odom_frame: "odom"
+    temp_odom_frame: ""
+    publish_rate: 20.0

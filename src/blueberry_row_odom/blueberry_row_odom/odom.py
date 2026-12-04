@@ -1,17 +1,10 @@
 """Temporary local frame (temp_odom) pose integration from feedback velocity."""
 
 import math
-from dataclasses import dataclass
 from typing import Tuple
 
 from blueberry_row_nav_common.geometry import normalize_angle
-
-
-@dataclass
-class BodyErrors:
-    ex: float
-    ey: float
-    eyaw: float
+from blueberry_row_nav_common.types import BodyErrors
 
 
 class TempOdom:

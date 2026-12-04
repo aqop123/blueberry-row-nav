@@ -1,10 +1,6 @@
 row_navigation:
   ros__parameters:
     feedback_vel_topic: "/feedback_vel"
-    # Visualization only: a new frame anchored at base_link each time a goal
-    # is accepted.  RViz Fixed Frame can use this to see per-command motion.
-    temp_odom_frame: "temp_odom"
-    odom_frame: "odom"
     laser_x_offset: 0.24
     laser_y_offset: 0.0
     laser_yaw_offset: 0.0
@@ -42,6 +38,11 @@ row_navigation:
     has_rear_scan: true
     max_goal_x: 15.0
     max_goal_y: 0.50
+    goal_scan_timeout: 0.30
+    goal_vel_timeout: 0.25
+    goal_front_stop_dist: 0.2
+    goal_rear_stop_dist: 0.3
+    goal_side_stop_dist: 0.12
 
     vx_max: 0.45
     vy_max: 0.25
@@ -71,3 +72,14 @@ row_navigation:
     stall_timeout: 0.50
     stall_cmd_thresh: 0.05
     stall_vel_thresh: 0.01
+
+row_navigation_viz:
+  ros__parameters:
+    observation_topic: "/row/observation"
+    state_topic: "/navigation/state"
+    base_frame: "base_link"
+    odom_frame: "odom"
+    # Visualization only: a new frame anchored at base_link each time a goal
+    # is accepted.  RViz Fixed Frame can use this to see per-command motion.
+    temp_odom_frame: "temp_odom"
+    publish_rate: 20.0

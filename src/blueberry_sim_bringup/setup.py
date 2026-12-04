@@ -12,7 +12,6 @@ setup(
          ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', [
-            'config/clearpath_ridgeback.yaml',
             'config/clearpath_dingo_do100.yaml',
             'config/field_generation.yaml',
             'config/sim_nav_params.yaml',
@@ -45,7 +44,6 @@ setup(
             'sim_diagnostics = blueberry_sim_bringup.sim_diagnostics:main',
             'sim_test_runner = blueberry_sim_bringup.sim_test_runner:main',
             'tf_relay = blueberry_sim_bringup.tf_relay:main',
-            'description_server = blueberry_sim_bringup.description_server:main',
             'generate_blueberry_world = blueberry_sim_bringup.generate_world:main',
         ],
     },
