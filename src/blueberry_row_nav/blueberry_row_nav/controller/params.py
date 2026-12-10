@@ -8,6 +8,10 @@ PARAM_SPECS = {
     'vy_min': (0.06, float),
     'wz_min': (0.08, float),
     'acc_limit': (0.50, float),
+    # Constant deceleration used by the MOVE_X terminal braking envelope.
+    # The command is capped by v_brake = sqrt(2*a*(|ex| - x_tol)) so the robot
+    # can still stop inside the tolerance band without overshooting.
+    'decel_x': (0.30, float),
     'kp_yaw': (1.50, float),
     'kd_yaw': (0.25, float),
     'kp_x': (1.00, float),

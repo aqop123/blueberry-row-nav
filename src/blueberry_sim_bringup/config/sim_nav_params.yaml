@@ -75,6 +75,8 @@ row_navigation:
     vy_min: 0.03
     wz_min: 0.08
     acc_limit: 0.50 # 指令变化率限制：每个控制周期最多变化 0.50 * dt。对线速度相当于 0.5 m/s²，对偏航相当于 0.5 rad/s²。
+    decel_x: 0.30   # MOVE_X 终点制动曲线减速度（m/s²）：v_brake = sqrt(2*0.30*max(|ex|-x_tol,0))，
+                    # 进入制动区后允许命令低于 vx_min 并连续降到零，减少终点速度突变和停车过冲。
     kp_yaw: 1.50
     kd_yaw: 0.25
     kp_x: 1.00

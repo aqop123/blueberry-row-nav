@@ -140,7 +140,8 @@
 | ----- | ----- | ----- | ----- | 
 | `vx_max` / `vy_max` / `wz_max` | `0.45` / `0.25` / `0.45` | m/s, rad/s | X / Y / Z 单轴最大允许速度 | 
 | `vx_min` / `vy_min` / `wz_min` | `0.08` / `0.06` / `0.08` | m/s, rad/s | X / Y / Z 单轴最小启动速度（克服静摩擦） | 
-| `acc_limit` | `0.50` | m/s², rad/s² | 单轴指令加减速斜坡限制 | 
+| `acc_limit` | `0.50` | m/s², rad/s² | 单轴指令变化率上限，满足 \|v_cmd,k − v_cmd,k−1\| ≤ acc_limit·Δt | 
+| `decel_x` | `0.30` | m/s² | `MOVE_X` 终点恒定减速度，制动曲线 v_brake = √(2·decel_x·max(\|e_x\|−x_tol, 0)) | 
 | `kp_yaw` / `kd_yaw` | `1.50` / `0.25` | — | 航向对齐比例与实际角速度阻尼增益 | 
 | `kp_x` / `kp_y` | `1.00` / `1.20` | — | 纵向与横向剩余位移比例增益 | 
 | `k_slip_x` / `k_slip_y` / `k_slip_yaw` | `1.00` / `1.00` / `1.00` | — | 三轴实际速度梯形积分滑移标定系数 | 
@@ -430,7 +431,16 @@
 
 * **`MOVE_X`（X 轴沿中心线直行或倒退）：**
 
-  1. 以第 4.2.3 节投影计算出的当前车体纵向误差 $e_x^{body}(t)$ 为控制输入（$v_{x,\text{raw}} = K_{px} \cdot e_x^{body}(t)$），到达 `x_tol` 后发起下一轴 `AXIS_SWITCH` 或完成任务。
+  1. 以第 4.2.3 节投影计算出的当前车体纵向误差 $e_x^{body}(t)$ 为控制输入，并按终点制动曲线限速：
+
+     $$
+     v_{\text{brake}} = \sqrt{2\,a_{\text{decel}}\max(|e_x^{body}|-x_{\text{tol}},0)},\qquad
+     v_{\text{cmd}} = \operatorname{sign}(e_x^{body})\min(v_{x,\max},\,K_{px}|e_x^{body}|,\,v_{\text{brake}})
+     $$
+
+     其中 $a_{\text{decel}}$ 为 `decel_x`。远离目标时仍可保留 `vx_min`；进入制动区（$v_{\text{cmd}} < v_{x,\min}$）后取消最小速度限幅，使速度连续降到零。最终指令再经变化率限制 $|v_{\text{cmd},k}-v_{\text{cmd},k-1}| \le a_{\max}\Delta t$（`acc_limit`）。到达 `x_tol` 后发起下一轴 `AXIS_SWITCH` 或完成任务。
+
+     **停车误差验证：** 轴序列耗尽后不立即把最后一条指令置零，而是在 `SETTLING` 内按同一 $a_{\max}=\text{acc\_limit}$ 限速把指令连续降到零（避免终点速度台阶）。直到零速指令真正发出时才锁存 `temp_odom` 位姿与误差；确认停稳后记录这段时间内由反馈速度积分得到的实际移动距离 `stop_travel`，写入 `/navigation/state` 的 telemetry。仿真验收 runner 另用真值 TF 在零速指令时刻记录位姿，在 `GOAL_REACHED` 时计算真实滑行距离 `stop_travel_truth`（并与 telemetry 对照），写进用例结果 JSON；TC-02 额外要求 `stop_travel_truth < 0.05 m`。这些数据用于标定 `decel_x` / `acc_limit` 与评估停车过冲。
 
   2. **中途偏航重对齐插队：** 若直行过程中 $|e_{\theta,\text{row}}| > \text{realign\_yaw\_thresh}$ 且剩余 $|e_x^{body}(t)| > 0.25\text{ m}$，暂停直行并直接切入 `AXIS_SWITCH(Z)` $\rightarrow$ `ALIGN_CENTERLINE`，重新对齐中心线方向后再切回 `AXIS_SWITCH(X)` $\rightarrow$ `MOVE_X` 继续推进。
 

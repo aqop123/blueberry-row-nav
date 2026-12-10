@@ -65,6 +65,10 @@ row_navigation:
     vy_min: 0.06
     wz_min: 0.08
     acc_limit: 0.50
+    # MOVE_X 终点制动曲线使用的恒定减速度（m/s²）。
+    # v_brake = sqrt(2*decel_x*max(|ex|-x_tol, 0))，用于消除终点附近的
+    # vx_min 速度台阶与停车过冲。
+    decel_x: 0.30
     kp_yaw: 1.50
     kd_yaw: 0.25
     kp_x: 1.00

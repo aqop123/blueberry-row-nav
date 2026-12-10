@@ -92,6 +92,7 @@ results = Path(sys.argv[1])
 manifest = Path(sys.argv[2])
 
 ERROR_RE = re.compile(r'error=([0-9.]+) m \(ex=([+-]?[0-9.]+), ey=([+-]?[0-9.]+)\)')
+STOP_RE = re.compile(r'stop_travel=([0-9.]+) m \(telemetry=([0-9.]+) m\)')
 
 runs = []
 for line in manifest.read_text(encoding='utf-8').splitlines():
@@ -101,12 +102,18 @@ for line in manifest.read_text(encoding='utf-8').splitlines():
     match = ERROR_RE.search(notes)
     if not match:
         continue
+    stop_match = STOP_RE.search(notes)
     runs.append({
         'label': label,
         'goal_x': float(goal_x),
         'error_m': float(match.group(1)),
         'ex_m': float(match.group(2)),
         'ey_m': float(match.group(3)),
+        'stop_truth_m': (float(stop_match.group(1))
+                         if stop_match else None),
+        'stop_telemetry_m': (float(stop_match.group(2))
+                             if stop_match else None),
+        'stop_verified': payload.get('stop_verified'),
         'elapsed_s': payload.get('elapsed_s'),
         'passed': payload.get('passed'),
     })
@@ -119,6 +126,8 @@ stats = []
 for goal_x in sorted(groups):
     errors = [run['error_m'] for run in groups[goal_x]]
     signed = [run['ex_m'] for run in groups[goal_x]]
+    coast = [run['stop_truth_m'] for run in groups[goal_x]
+             if run['stop_truth_m'] is not None]
     stats.append({
         'goal_x': goal_x,
         'runs': len(errors),
@@ -127,6 +136,10 @@ for goal_x in sorted(groups):
         'min_error_m': min(errors),
         'max_error_m': max(errors),
         'mean_ex_m': statistics.mean(signed),
+        'mean_stop_truth_m': statistics.mean(coast) if coast else None,
+        'max_stop_truth_m': max(coast) if coast else None,
+        'stop_verified': sum(
+            bool(run['stop_verified']) for run in groups[goal_x]),
         'passed': sum(bool(run['passed']) for run in groups[goal_x]),
         'goal_x_margin_m': 0.05,
     })

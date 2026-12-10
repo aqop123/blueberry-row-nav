@@ -59,6 +59,13 @@ class NavigationStateMachine:
         self.latest_observation: Optional[RowObservation] = None
         self.last_now = 0.0
         self.event = ''
+        # Stop-command bookkeeping: pose at the moment the final zero command
+        # is issued, used to report how far the robot actually coasts/slides
+        # after that command.
+        self.stop_pose: Optional[Tuple[float, float]] = None
+        self.stop_errors = None
+        self.stop_travel: Optional[float] = None
+        self.stop_command_pending = False
 
     def accept_goal(self, goal: GoalCheckResult, observation: Optional[RowObservation],
                     now: float) -> ControlOutput:
@@ -71,6 +78,10 @@ class NavigationStateMachine:
         self.paused = False
         self.switch_confirm = 0
         self.settle_corrections = 0
+        self.stop_pose = None
+        self.stop_errors = None
+        self.stop_travel = None
+        self.stop_command_pending = False
         if (goal.zero_motion
                 or (abs(goal.x) <= params.x_tol
                     and abs(goal.y) <= params.y_tol
@@ -152,7 +163,7 @@ class NavigationStateMachine:
                     sample_velocity, sample_dt, gating_ok=gate)
 
         if self.state == SETTLING:
-            return self.update_settling(now, velocity)
+            return self.update_settling(now, velocity, dt)
 
         if self.state == IDLE or self.state == GOAL_CHECK:
             self.reset_command()
@@ -204,6 +215,7 @@ class NavigationStateMachine:
         errors = self.odom.body_errors()
         speed_scale = observation.speed_scale if observation is not None else 1.0
         raw = 0.0
+        allow_below_min = False
         axis = self.active_axis
         self.paused = False
 
@@ -238,7 +250,8 @@ class NavigationStateMachine:
                 self.paused = True
                 self.reset_command()
                 return self.output()
-            raw = params.kp_x * errors.ex * speed_scale * corridor_scale
+            raw, allow_below_min = self.move_x_profile(
+                errors.ex, speed_scale * corridor_scale)
         elif self.state == FINAL_YAW:
             if abs(errors.eyaw) <= params.yaw_tol:
                 self.advance(now)
@@ -248,13 +261,59 @@ class NavigationStateMachine:
                 return self.stop(Reason.ROTATION_DISC_BLOCKED)
             raw = params.kp_yaw * errors.eyaw - params.kd_yaw * velocity[2]
 
-        self.set_axis_command(axis, raw, dt)
+        self.set_axis_command(axis, raw, dt, allow_below_min=allow_below_min)
         return self.output()
 
+    def move_x_profile(self, error: float, scale: float):
+        """X-axis command with a terminal braking envelope.
+
+        ``v_brake`` is the fastest speed from which the robot can still come
+        to rest at the edge of the ``x_tol`` band under a constant
+        ``decel_x``.  The profile is the minimum of the cruise cap, the
+        proportional term and this braking curve, so it falls continuously to
+        zero near the target instead of stepping down from ``vx_min``.
+
+        ``allow_below_min`` is reported when the profile is already below
+        ``vx_min``: only then may the command drop under the minimum startup
+        speed, which keeps the cruise region on the ``vx_min`` floor while
+        letting the terminal phase approach zero smoothly.
+        """
+        params = self.params
+        magnitude = abs(error)
+        brake = math.sqrt(max(
+            0.0, 2.0 * params.decel_x * (magnitude - params.x_tol)))
+        profile = min(params.vx_max, params.kp_x * magnitude, brake)
+        profile *= clamp(scale, 0.0, 1.0)
+        return math.copysign(profile, error), profile < params.vx_min
+
     def update_settling(self, now: float,
-                        velocity: Tuple[float, float, float]) -> ControlOutput:
+                        velocity: Tuple[float, float, float],
+                        dt: float) -> ControlOutput:
         """Wait for a real stop, then recheck the final pose before closing."""
         params = self.params
+        if self.stop_command_pending:
+            # Ramp the last active command to zero under the same rate limit
+            # as every other command.  Stepping straight to zero when the
+            # phase queue empties would be exactly the terminal speed jump
+            # the braking envelope is meant to avoid.  The stop pose is
+            # latched only once the zero command has actually been issued.
+            step = params.acc_limit * dt
+            for key in ('x', 'y', 'z'):
+                value = self.command[key]
+                if abs(value) > 1e-12:
+                    self.command[key] = math.copysign(
+                        max(abs(value) - step, 0.0), value)
+            if any(abs(self.command[key]) > 1e-12
+                   for key in ('x', 'y', 'z')):
+                return self.output()
+            self.stop_command_pending = False
+            self.stop_pose = (self.odom.x, self.odom.y)
+            self.stop_errors = self.odom.body_errors()
+            self.stop_travel = None
+            self.settle_start = now
+            self.settle_stable = 0
+            self.paused = False
+            return self.output()
         self.reset_command()
         speed = max(abs(value) for value in velocity)
         if speed < params.settle_vel_thresh:
@@ -271,13 +330,25 @@ class NavigationStateMachine:
                   and abs(errors.ey) <= params.y_tol
                   and abs(errors.eyaw) <= params.yaw_tol)
         if within or self.settle_corrections >= params.settle_max_corrections:
+            # Distance actually travelled (from integrated feedback) between
+            # the stop command and the confirmed rest.  This is the real
+            # parking error to watch when tuning decel_x / acc_limit.
+            if self.stop_pose is not None:
+                self.stop_travel = math.hypot(
+                    self.odom.x - self.stop_pose[0],
+                    self.odom.y - self.stop_pose[1])
+            else:
+                self.stop_travel = 0.0
+            final_errors = self.odom.body_errors()
             self.odom.deactivate()
             self.state = IDLE
             self.reason = Reason.GOAL_REACHED
             self.active_axis = None
             self.event = (
                 f'GOAL_REACHED after settle elapsed={elapsed:.2f}s '
-                f'corrections={self.settle_corrections}')
+                f'corrections={self.settle_corrections} '
+                f'stop_travel={self.stop_travel:.4f}m '
+                f'ex={final_errors.ex:+.4f}')
             return self.output()
 
         candidates = (
@@ -362,12 +433,18 @@ class NavigationStateMachine:
                 self.pending_phase = phase
                 self.paused = False
             return
-        self.reset_command()
+        # Keep the last command: SETTLING ramps it down at acc_limit before
+        # latching the stop pose, so the final approach stays rate-limited.
         self.state = SETTLING
         self.reason = ''
         self.settle_start = now
         self.settle_stable = 0
         self.active_axis = None
+        self.paused = False
+        self.stop_command_pending = True
+        self.stop_pose = None
+        self.stop_errors = None
+        self.stop_travel = None
 
     def move_x_blocked(self, observation: Optional[RowObservation]) -> bool:
         """Return whether MOVE_X must pause because the forward corridor is closed."""
@@ -429,20 +506,23 @@ class NavigationStateMachine:
         self.command[key] = direction * getattr(
             self.params, AXIS_LIMITS[axis][0])
 
-    def set_axis_command(self, axis: str, raw: float, dt: float):
+    def set_axis_command(self, axis: str, raw: float, dt: float,
+                         allow_below_min: bool = False):
         params = self.params
         minimum_name, maximum_name = AXIS_LIMITS[axis]
         minimum = getattr(params, minimum_name)
         maximum = getattr(params, maximum_name)
         target = clamp(raw, -maximum, maximum)
-        if abs(target) > 0.0 and abs(target) < minimum:
+        if (not allow_below_min and abs(target) > 0.0
+                and abs(target) < minimum):
             target = math.copysign(minimum, target)
         key = CMD_KEY[axis]
         previous = self.command[key]
         step = params.acc_limit * dt
         limited = clamp(target, previous - step, previous + step)
-        if abs(target) > 0.0 and abs(limited) < minimum:
-            limited = math.copysign(minimum, target)
+        # Apply the rate limit last: never force a minimum-speed jump that
+        # would violate |dv| <= acc_limit * dt.  The minimum-speed floor is a
+        # floor on the *target*, not on the instantaneous command.
         self.reset_command()
         self.command[key] = limited
 
@@ -457,6 +537,7 @@ class NavigationStateMachine:
         self.state = SAFETY_STOP
         self.reason = reason
         self.stall_start = None
+        self.stop_command_pending = False
         self.event = self.event or f'SAFETY_STOP reason={reason}'
         return self.output()
 
@@ -477,10 +558,18 @@ class NavigationStateMachine:
             'axis_switch_confirm': self.switch_confirm,
             'axis_switch_trusted': self.switch_trusted,
             'settle_corrections': self.settle_corrections,
+            'stop_command_pending': self.stop_command_pending,
+            'stop_travel': self.stop_travel,
             'odom_active': self.odom.active,
             'goal': {'x': self.odom.goal_x, 'y': self.odom.goal_y,
                      'yaw': self.odom.goal_yaw},
         }
+        if self.stop_errors is not None:
+            telemetry['stop_error'] = {
+                'ex': self.stop_errors.ex,
+                'ey': self.stop_errors.ey,
+                'eyaw': self.stop_errors.eyaw,
+            }
         if self.odom.active:
             errors = self.odom.body_errors()
             telemetry['errors'] = {'ex': errors.ex, 'ey': errors.ey,

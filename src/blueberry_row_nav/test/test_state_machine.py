@@ -113,6 +113,108 @@ def test_vel_samples_integrate_with_sample_dt_not_tick_dt():
     assert abs(odom.x - 0.005) < 1e-9
 
 
+def test_move_x_braking_profile_allows_speed_below_min():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+    odom.reset(1.0, 0.0, 0.0)
+    odom.x = 0.95  # remaining ex = 0.05 m, inside the braking region
+    state_machine.state = MOVE_X
+    state_machine.active_axis = 'X'
+    state_machine.command['x'] = params.vx_min
+
+    output = state_machine.control_active_phase(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0))
+
+    assert 0.0 < output.vx < params.vx_min
+
+
+def test_move_x_command_respects_rate_limit():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+    odom.reset(1.0, 0.0, 0.0)
+    state_machine.state = MOVE_X
+    state_machine.active_axis = 'X'
+    state_machine.command['x'] = 0.0
+
+    first = state_machine.control_active_phase(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0))
+    second = state_machine.control_active_phase(
+        0.10, 0.05, observation, (0.0, 0.0, 0.0))
+
+    step = params.acc_limit * 0.05
+    assert 0.0 < first.vx <= step + 1e-12
+    assert 0.0 < second.vx - first.vx <= step + 1e-12
+
+
+def test_advance_to_settling_keeps_command_for_rate_limited_ramp():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    odom.reset(1.0, 0.0, 0.0)
+    state_machine.state = MOVE_X
+    state_machine.active_axis = 'X'
+    state_machine.command['x'] = params.vx_min
+    state_machine.phase_queue = []
+
+    state_machine.advance(0.1)
+
+    assert state_machine.state == SETTLING
+    assert state_machine.stop_command_pending is True
+    assert state_machine.command['x'] == params.vx_min
+    assert state_machine.stop_pose is None
+
+
+def test_settling_ramps_to_zero_and_latches_pose_at_zero_command():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+    odom.reset(1.0, 0.0, 0.0)
+    odom.x = 1.0
+    state_machine.state = SETTLING
+    state_machine.stop_command_pending = True
+    state_machine.command['x'] = params.vx_min
+
+    previous = params.vx_min
+    for step in range(1, 20):
+        output = state_machine.tick(
+            step * 0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+        assert abs(output.vx - previous) <= params.acc_limit * 0.05 + 1e-12
+        previous = output.vx
+        if output.vx == 0.0:
+            break
+    else:
+        raise AssertionError('terminal command never reached zero')
+
+    assert state_machine.stop_command_pending is False
+    assert state_machine.stop_pose == (1.0, 0.0)
+    assert state_machine.stop_errors is not None
+
+
+def test_settling_records_stop_travel():
+    params = make_params(settle_frames=1)
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = observation_with_heading(0.0)
+    odom.reset(1.0, 0.0, 0.0)
+    odom.x = 1.0
+    state_machine.state = SETTLING
+    state_machine.stop_pose = (0.97, 0.0)
+    state_machine.stop_errors = odom.body_errors()
+    state_machine.settle_start = 0.0
+    state_machine.settle_stable = 0
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    assert output.state == 'IDLE'
+    assert abs(output.telemetry['stop_travel'] - 0.03) < 1e-9
+
+
 def test_pure_yaw_only_uses_z_axis():
     state_machine, odom, states = simulate(accepted(yaw=0.5))
     assert FINAL_YAW in states

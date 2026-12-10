@@ -16,6 +16,9 @@ from std_msgs.msg import String
 from std_srvs.srv import SetBool
 from tf2_msgs.msg import TFMessage
 
+# Maximum coasting distance allowed after the final zero command is issued.
+STOP_TRAVEL_LIMIT = 0.05
+
 
 def quaternion_yaw(quaternion):
     x, y, z, w = (quaternion.x, quaternion.y, quaternion.z, quaternion.w)
@@ -56,6 +59,10 @@ class SimTestRunner(Node):
         self.degraded_seen = False
         self.track_clearance = False
         self.min_clearance = float('inf')
+        self.stop_truth = None
+        self.stop_state_seen = False
+        self.stop_travel_telemetry = None
+        self.stop_error_telemetry = None
         self.declare_parameter('frame_id', frame_id)
         self.frame_id = str(self.get_parameter('frame_id').value)
         self.create_subscription(String, '/navigation/state', self.on_state, 10)
@@ -84,6 +91,33 @@ class SimTestRunner(Node):
             self.state = json.loads(msg.data)
         except json.JSONDecodeError:
             self.state = {'state': msg.data, 'reason': ''}
+        # The stop pose must be captured at the instant the final zero
+        # command is issued, not when SETTLING starts: SETTLING still ramps
+        # the last command down at acc_limit.  stop_command_pending flips to
+        # False exactly when that ramp completes.
+        cmd = self.state.get('cmd') or {}
+        zero_cmd = all(
+            abs(cmd.get(axis, 0.0)) < 1e-6 for axis in ('vx', 'vy', 'wz'))
+        stop_issued = (
+            not self.state.get('stop_command_pending', True) or zero_cmd)
+        if (self.state.get('state') == 'SETTLING' and stop_issued
+                and not self.stop_state_seen and self.truth is not None):
+            self.stop_state_seen = True
+            self.stop_truth = tuple(self.truth)
+        elif (self.state.get('state') == 'IDLE'
+              and self.state.get('reason') == 'GOAL_REACHED'):
+            self.stop_travel_telemetry = self.state.get('stop_travel')
+            self.stop_error_telemetry = self.state.get('stop_error')
+
+    def stop_report(self):
+        """Coast distance after the zero command, from truth and telemetry."""
+        truth_travel = None
+        if (self.stop_state_seen and self.stop_truth is not None
+                and self.truth is not None):
+            truth_travel = math.hypot(
+                self.truth[0] - self.stop_truth[0],
+                self.truth[1] - self.stop_truth[1])
+        return truth_travel, self.stop_travel_telemetry, self.stop_error_telemetry
 
     def on_observation(self, msg):
         try:
@@ -229,6 +263,10 @@ class SimTestRunner(Node):
         self.degraded_seen = False
         self.track_clearance = False
         self.min_clearance = float('inf')
+        self.stop_truth = None
+        self.stop_state_seen = False
+        self.stop_travel_telemetry = None
+        self.stop_error_telemetry = None
         if not self.wait_ready():
             return self.result(case, False, 'simulation not ready')
         start = tuple(self.truth)
@@ -275,8 +313,17 @@ class SimTestRunner(Node):
                 lambda: self.state.get('state') == 'IDLE'
                 and self.state.get('reason') == 'GOAL_REACHED', timeout)
             error, ex, ey = self.body_error(start, goal[0], goal[1])
-            passed = ok and error < 0.05
+            truth_travel, tel_travel, _ = self.stop_report()
+            # The stop-distance check only applies when a zero command was
+            # actually observed; a safety stop never reaches this branch.
+            coast_ok = (truth_travel is None
+                        or truth_travel < STOP_TRAVEL_LIMIT)
+            passed = ok and error < 0.05 and coast_ok
             notes.append(f'error={error:.4f} m (ex={ex:.4f}, ey={ey:.4f})')
+            if truth_travel is not None:
+                notes.append(
+                    f'stop_travel={truth_travel:.4f} m '
+                    f'(telemetry={tel_travel:.4f} m)')
         elif case in ('TC-03', 'TC-04'):
             ok = self.wait_for(
                 lambda: self.state.get('state') == 'SAFETY_STOP', timeout)
@@ -631,13 +678,20 @@ class SimTestRunner(Node):
         else:
             return self.result(case, False, f'unknown case {case}')
 
+        if self.stop_state_seen and case not in ('TC-02', 'TC-12'):
+            truth_travel, tel_travel, _ = self.stop_report()
+            if truth_travel is not None:
+                notes.append(
+                    f'stop_travel={truth_travel:.4f} m '
+                    f'(telemetry={tel_travel:.4f} m)')
+
         return self.result(
             case, passed, notes, elapsed=time.monotonic() - started,
             reason=self.state.get('reason'), start=start, final=self.truth)
 
     def result(self, case, passed, notes, elapsed=0.0, reason='',
                start=None, final=None):
-        return {
+        report = {
             'case': case,
             'passed': bool(passed),
             'reason': reason,
@@ -648,6 +702,15 @@ class SimTestRunner(Node):
             'axes': sorted(self.command_axes_seen),
             'axis_violations': self.axis_violations,
         }
+        if self.stop_state_seen:
+            truth_travel, tel_travel, stop_error = self.stop_report()
+            report['stop_travel_truth'] = truth_travel
+            report['stop_travel_telemetry'] = tel_travel
+            report['stop_error_at_command'] = stop_error
+            report['stop_verified'] = (
+                truth_travel is not None
+                and truth_travel < STOP_TRAVEL_LIMIT)
+        return report
 
 
 def rclpy_ok():
