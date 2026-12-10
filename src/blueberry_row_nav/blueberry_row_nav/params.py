@@ -1,15 +1,19 @@
 """Parameters owned by the orchestration node and aggregation of all packages."""
 
-from blueberry_row_controller.params import PARAM_SPECS as CONTROLLER_SPECS
-from blueberry_row_goal_check.params import PARAM_SPECS as GOAL_SPECS
-from blueberry_row_nav_common.params import PARAM_SPECS as COMMON_SPECS
-from blueberry_row_nav_common.params import declare_parameters
-from blueberry_row_odom.params import PARAM_SPECS as ODOM_SPECS
-from blueberry_row_perception.params import PARAM_SPECS as PERCEPTION_SPECS
+from blueberry_row_nav.controller.params import PARAM_SPECS as CONTROLLER_SPECS
+from blueberry_row_nav.goal_check.params import PARAM_SPECS as GOAL_SPECS
+from blueberry_row_nav.common.params import PARAM_SPECS as COMMON_SPECS
+from blueberry_row_nav.common.params import declare_parameters
+from blueberry_row_nav.odom.params import PARAM_SPECS as ODOM_SPECS
+from blueberry_row_nav.perception.params import PARAM_SPECS as PERCEPTION_SPECS
 
 PARAM_SPECS = {
     'feedback_vel_topic': ('/feedback_vel', str),
+    'feedback_vel_stamped_topic': ('/feedback_vel_stamped', str),
     'control_rate': (20.0, float),
+    # Runtime watchdog for the perception stream; a message that stops
+    # updating must stop motion just like a missing scan.
+    'observation_timeout': (0.30, float),
 }
 
 ALL_SPEC_GROUPS = (

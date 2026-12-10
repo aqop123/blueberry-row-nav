@@ -1,0 +1,429 @@
+{
+  "generated_at": "2026-12-10T05:47:28+00:00",
+  "selected": [
+    "TC-01",
+    "TC-02",
+    "TC-03",
+    "TC-04",
+    "TC-06-stall",
+    "TC-06-drop-scan",
+    "TC-06-drop-feedback",
+    "TC-13",
+    "TC-07",
+    "TC-08",
+    "TC-09",
+    "TC-10",
+    "TC-10-invalid-frame",
+    "TC-11",
+    "TC-14",
+    "TC-15",
+    "TC-16",
+    "TC-17",
+    "TC-18",
+    "TC-19",
+    "TC-20",
+    "TC-21",
+    "TC-22-left",
+    "TC-22-right",
+    "TC-25",
+    "TC-26",
+    "TC-27",
+    "TC-34",
+    "TC-35",
+    "TC-23",
+    "TC-24",
+    "TC-28",
+    "TC-33",
+    "TC-32-rotate",
+    "TC-32-translate",
+    "TC-12",
+    "TC-30",
+    "TC-30-neg",
+    "TC-31",
+    "TC-02-large-yaw"
+  ],
+  "cases": [
+    {
+      "case": "TC-01",
+      "passed": true,
+      "reason": "ZERO_GOAL",
+      "notes": [
+        "displacement=0.0000 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-02",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0303 m (ex=0.0302, ey=0.0022)"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-03",
+      "passed": true,
+      "reason": "ROTATION_DISC_BLOCKED",
+      "notes": [
+        "reason=ROTATION_DISC_BLOCKED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-04",
+      "passed": true,
+      "reason": "LATERAL_SWEEP_BLOCKED",
+      "notes": [
+        "reason=LATERAL_SWEEP_BLOCKED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-06-stall",
+      "passed": true,
+      "reason": "STALL",
+      "notes": [
+        "fault=simulate_stall, injected=True, state=SAFETY_STOP, reason=STALL"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-06-drop-scan",
+      "passed": true,
+      "reason": "SCAN_TIMEOUT",
+      "notes": [
+        "fault=drop_scan, injected=True, state=SAFETY_STOP, reason=SCAN_TIMEOUT"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-06-drop-feedback",
+      "passed": true,
+      "reason": "VEL_TIMEOUT",
+      "notes": [
+        "fault=drop_feedback, injected=True, state=SAFETY_STOP, reason=VEL_TIMEOUT"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-13",
+      "passed": true,
+      "reason": "SCAN_TIMEOUT",
+      "notes": [
+        "fault=drop_scan1, reason=SCAN_TIMEOUT",
+        "axes=['x'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-07",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0099 m (ex=0.0000, ey=0.0099)",
+        "axes=['y'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-08",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "yaw_error=0.0064 rad, displacement=0.0000 m",
+        "axes=['z'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-09",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0282 m (ex=0.0278, ey=-0.0052)",
+        "yaw_error=-0.0137 rad",
+        "axes=['x', 'y', 'z'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-10",
+      "passed": true,
+      "reason": "GOAL_LIMIT_EXCEEDED",
+      "notes": [
+        "expect=GOAL_LIMIT_EXCEEDED, got=GOAL_LIMIT_EXCEEDED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-10-invalid-frame",
+      "passed": true,
+      "reason": "INVALID_FRAME",
+      "notes": [
+        "expect=INVALID_FRAME, got=INVALID_FRAME"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-11",
+      "passed": true,
+      "reason": "FRONT_CORRIDOR_BLOCKED",
+      "notes": [
+        "expect=FRONT_CORRIDOR_BLOCKED, got=FRONT_CORRIDOR_BLOCKED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-14",
+      "passed": true,
+      "reason": "GOAL_LIMIT_EXCEEDED",
+      "notes": [
+        "expect=GOAL_LIMIT_EXCEEDED, got=GOAL_LIMIT_EXCEEDED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-15",
+      "passed": true,
+      "reason": "INVALID_NUMBER",
+      "notes": [
+        "expect=INVALID_NUMBER, got=INVALID_NUMBER",
+        "displacement=0.0000 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-16",
+      "passed": true,
+      "reason": "REAR_BLOCKED",
+      "notes": [
+        "expect=REAR_BLOCKED, got=REAR_BLOCKED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-17",
+      "passed": true,
+      "reason": "NO_REAR_SCAN",
+      "notes": [
+        "expect=NO_REAR_SCAN, got=NO_REAR_SCAN"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-18",
+      "passed": true,
+      "reason": "FRONT_BLOCKED",
+      "notes": [
+        "expect=FRONT_BLOCKED, got=FRONT_BLOCKED"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-19",
+      "passed": true,
+      "reason": "ROTATION_LEFT_WALL_BLOCKED",
+      "notes": [
+        "expect=ROTATION_LEFT_WALL_BLOCKED, got=ROTATION_LEFT_WALL_BLOCKED",
+        "fault=force_left_wall, injected=True"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-20",
+      "passed": true,
+      "reason": "ROTATION_RIGHT_WALL_BLOCKED",
+      "notes": [
+        "expect=ROTATION_RIGHT_WALL_BLOCKED, got=ROTATION_RIGHT_WALL_BLOCKED",
+        "fault=force_right_wall, injected=True"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-21",
+      "passed": true,
+      "reason": "SENSOR_TIMEOUT",
+      "notes": [
+        "fault=force_goal_scan_stale, expect=SENSOR_TIMEOUT, got=SENSOR_TIMEOUT"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-22-left",
+      "passed": true,
+      "reason": "SIDE_CLEARANCE_LEFT",
+      "notes": [
+        "expect=SIDE_CLEARANCE_LEFT, got=SIDE_CLEARANCE_LEFT, displacement=0.0174 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-22-right",
+      "passed": true,
+      "reason": "SIDE_CLEARANCE_RIGHT",
+      "notes": [
+        "expect=SIDE_CLEARANCE_RIGHT, got=SIDE_CLEARANCE_RIGHT, displacement=0.0174 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-25",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "conf_slow=True, degraded=True, error=0.0109 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-26",
+      "passed": true,
+      "reason": "CONF_STOP",
+      "notes": [
+        "fault=force_conf_stop, expect=CONF_STOP, got=CONF_STOP"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-27",
+      "passed": true,
+      "reason": "WIDTH_ABNORMAL",
+      "notes": [
+        "fault=force_width_abnormal, expect=WIDTH_ABNORMAL, got=WIDTH_ABNORMAL"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-34",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "paused=True, error=0.0615 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-35",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0042 m, min_clearance=0.5445 m"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-23",
+      "passed": true,
+      "reason": "AXIS_SWITCH_TIMEOUT",
+      "notes": [
+        "fault=simulate_stall, reason=AXIS_SWITCH_TIMEOUT"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-24",
+      "passed": true,
+      "reason": "PERCEPTION_UNAVAILABLE",
+      "notes": [
+        "fault=drop_perception, reason=PERCEPTION_UNAVAILABLE"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-28",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "fault=drop_cloud, reason=GOAL_REACHED",
+        "error=0.0674 m (ex=0.0674, ey=0.0000)"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-33",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "first_leg_moved=True, resend_accepted=True",
+        "error=0.0188 m (ex=0.0123, ey=-0.0141)",
+        "axes=['x', 'y'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-32-rotate",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0000 m (ex=-0.0000, ey=0.0000)",
+        "yaw_error=0.0367 rad",
+        "axes=['z'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-32-translate",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0299 m (ex=0.0299, ey=0.0000)",
+        "yaw_error=-0.0000 rad",
+        "axes=['x'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-12",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0224 m (ex=0.0224, ey=0.0000)"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-30",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "yaw_error=0.0582 rad, displacement=0.0000 m",
+        "axes=['z'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-30-neg",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "yaw_error=-0.0200 rad, displacement=0.0000 m",
+        "axes=['z'], violations=0"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-31",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0020 m (ex=0.0019, ey=0.0008)"
+      ],
+      "selected_this_run": true
+    },
+    {
+      "case": "TC-02-large-yaw",
+      "passed": true,
+      "reason": "GOAL_REACHED",
+      "notes": [
+        "error=0.0450 m (ex=0.0449, ey=-0.0028)",
+        "yaw_error=-0.0124 rad",
+        "axes=['x', 'y', 'z'], violations=0"
+      ],
+      "selected_this_run": true
+    }
+  ],
+  "passed": 40,
+  "total": 40,
+  "missing": []
+}

@@ -1,0 +1,36 @@
+dual_lidar_fusion_node:
+  ros__parameters:
+    scan0_topic: "/scan_0"
+    scan1_topic: "/scan_1"
+    output_topic: "/lidar/points_fused"
+    target_frame: "base_link"
+    lidar0_frame: "laser_0_link"
+    lidar1_frame: "laser_1_link"
+    use_scan_frame_id: false
+
+    sync_queue_size: 10
+    max_sync_interval: 0.02
+    tf_timeout_ms: 50
+
+    enable_range_filter: true
+    min_range: 0.05
+    max_range: 6.00
+    max_points_per_cloud: 200000   # 单帧融合点云硬上限 (两路共享, 0=不限制)
+    publish_empty_cloud: false
+    publish_raw_clouds: false
+    stats_period_s: 5.0
+
+    # RViz 中用 RGB8 显示即可区分两路输入：0=青色，1=品红色。
+    colorize_by_lidar: true
+    lidar0_color_r: 0
+    lidar0_color_g: 255
+    lidar0_color_b: 255
+    lidar1_color_r: 255
+    lidar1_color_g: 0
+    lidar1_color_b: 255
+
+    # Simulation uses the single Gazebo LiDAR for both fusion inputs.
+    # Skip static TF publishing: tf_relay already provides base_link <- laser.
+    publish_static_tf: false
+    extrinsics.lidar0.publish_static_tf: false
+    extrinsics.lidar1.publish_static_tf: false

@@ -1,0 +1,24 @@
+{
+  "case": "TC-13",
+  "passed": true,
+  "reason": "SCAN_TIMEOUT",
+  "notes": [
+    "fault=drop_scan1, reason=SCAN_TIMEOUT",
+    "axes=['x'], violations=0"
+  ],
+  "elapsed_s": 4.01,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.7819208209177904e-13,
+    -6.727000000001612,
+    1.5707963267948906
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

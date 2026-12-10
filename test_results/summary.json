@@ -51,5 +51,145 @@
       "detail": "simulate_stall -> STALL in 3.07 s; drop_scan -> SCAN_TIMEOUT in 2.79 s; zero cmd_vel after stop"
     }
   ],
-  "unit_tests": "32 tests, 0 failures"
+  "unit_tests": "32 tests, 0 failures",
+  "stage1_added": {
+    "note": "Each case ran in a fresh headless simulation from the default spawn (0, -7, pi/2).",
+    "cases": [
+      {
+        "case": "TC-07",
+        "goal": [0.0, -0.30, 0.0],
+        "passed": true,
+        "reason": "GOAL_REACHED",
+        "detail": "position error=0.0020 m; axes=['y']; axis_violations=0"
+      },
+      {
+        "case": "TC-08",
+        "goal": [0.0, 0.0, 1.57],
+        "passed": true,
+        "reason": "GOAL_REACHED",
+        "detail": "yaw error=-0.0756 rad, displacement=0.0000 m; axes=['z']; axis_violations=0"
+      },
+      {
+        "case": "TC-09",
+        "goal": [1.0, -0.10, 0.5],
+        "passed": true,
+        "reason": "GOAL_REACHED",
+        "detail": "position error=0.0316 m, yaw error=0.0686 rad; axes=['x','y','z']; axis_violations=0"
+      },
+      {
+        "case": "TC-10",
+        "goal": [16.0, 0.0, 0.0],
+        "passed": true,
+        "reason": "GOAL_LIMIT_EXCEEDED",
+        "detail": "rejected before motion; max_goal_x=15.0"
+      },
+      {
+        "case": "TC-10",
+        "goal": [0.0, 0.0, 0.0],
+        "frame_id": "map",
+        "passed": true,
+        "reason": "INVALID_FRAME",
+        "detail": "rejected before motion"
+      }
+    ],
+    "unit_tests": "blueberry_sim_bringup 31 tests, 0 failures",
+    "finding": "TC-09 with goal (2.0, -0.20, 1.57) also reached GOAL_REACHED but drifted to 0.2505 m position error and 0.1979 rad yaw error; large combined yaw currently has noticeably larger closed-loop error than small yaw."
+  },
+  "stage2_added": {
+    "one_key_scripts": ["./run_sim_acceptance.sh", "./run_fusion_diagnostics.sh"],
+    "cases": [
+      {
+        "case": "TC-06-stall",
+        "passed": true,
+        "reason": "STALL",
+        "detail": "fault=simulate_stall; elapsed=4.995 s"
+      },
+      {
+        "case": "TC-06-drop-scan",
+        "passed": true,
+        "reason": "SCAN_TIMEOUT",
+        "detail": "fault=drop_scan; elapsed=4.168 s"
+      },
+      {
+        "case": "TC-06-drop-feedback",
+        "passed": true,
+        "reason": "VEL_TIMEOUT",
+        "detail": "fault=drop_feedback; elapsed=4.298 s"
+      },
+      {
+        "case": "TC-04",
+        "passed": true,
+        "reason": "LATERAL_SWEEP_BLOCKED",
+        "detail": "world=blueberry_rows_obstacle.world, goal=(0, 0.25, 0)"
+      },
+      {
+        "case": "TC-11",
+        "passed": true,
+        "reason": "FRONT_CORRIDOR_BLOCKED",
+        "detail": "world=blueberry_rows_front_obstacle.world, goal=(2, 0, 0)"
+      },
+      {
+        "case": "TC-13",
+        "passed": true,
+        "reason": "GOAL_REACHED",
+        "detail": "fault=drop_scan1; single-scan fallback reached goal; axes=['x'], axis_violations=0"
+      }
+    ],
+    "fusion_diagnostics": {
+      "detail": "fusion_summary.json: 0.1 m bias on lidar1 TF shifted d_C mean by 0.0016 m, corridor_width by -0.0034 m; no obvious jitter increase during forward motion",
+      "files": ["test_results/fusion_baseline.json", "test_results/fusion_extrinsic_offset.json", "test_results/fusion_summary.json"]
+    },
+    "world_fix": "protruding_branch had collision only; gpu_lidar could not see it. Added matching visual geometry and a separate lateral_branch obstacle for lateral sweep checks.",
+    "unit_tests": "blueberry_sim_bringup 35 tests, 0 failures"
+  },
+  "full_suite_run": {
+    "command": "./run_sim_acceptance.sh",
+    "initial_result": "12/15 passed",
+    "fixed_after_run": [
+      "TC-03: spawn_x raised from 0.25 m to 0.35 m; now ROTATION_DISC_BLOCKED as intended"
+    ],
+    "remaining_failures": [
+      {
+        "case": "TC-02",
+        "observed": "GOAL_REACHED but ground-truth position error 0.17-0.27 m (threshold 0.05 m); undershoot on X",
+        "diagnosis": "Delayed feedback keeps integrating after the robot has effectively stopped. Zeroing vel_delay_ms reduced one run to 0.1435 m but did not close the gap.",
+        "changes": "feedback_vel_bridge now differentiates ground-truth pose using TF header stamps instead of callback arrival time; added regression test."
+      },
+      {
+        "case": "TC-05",
+        "observed": "Only percep_code=OK in 90 s; robot stalled near y=-1.45 m and never entered the right-side gap, so no RIGHT_LOST/BOTH_LOST",
+        "diagnosis": "Runtime front-corridor stop against plants before the gap; reproduces with static_plants:=true."
+      }
+    ],
+    "note": "Acceptance thresholds were deliberately not loosened to hide these failures."
+  },
+  "timestamp_integration_attempt": {
+    "change": "Bridge publishes /feedback_vel_stamped (TwistStamped) with the original sample stamp; navigation buffers samples and TempOdom integrates each with dt taken from consecutive sample stamps instead of the 10 Hz control tick.",
+    "fallback": "Without stamped data the node keeps the original Twist + control-tick integration, so existing tests and hardware setups are unchanged.",
+    "current_vel_delay_ms_default": 20.0,
+    "tc02_result": [
+      {"error_m": 0.1285, "sign": "overshoot", "elapsed_s": 28.906},
+      {"error_m": 0.2191, "sign": "overshoot", "elapsed_s": 29.251}
+    ],
+    "conclusion": "The bias flipped from undershoot to overshoot but the magnitude is still far above the 0.05 m threshold; timestamp integration is kept as the more correct implementation but does not by itself close TC-02.",
+    "odom_twist_probe": "Launching with use_ground_truth:=false leaves /feedback_vel without data (WAITING_SENSORS), so the simulated platform/odom twist is not a usable substitute.",
+    "control_rate_20hz_probe": {
+      "config": "both params.yaml and sim_nav_params.yaml set control_rate: 20.0",
+      "result": "TC-02 still failed: overshoot 0.2616 m, elapsed 30.243 s; log confirms row_navigation started at 20.0 Hz",
+      "note": "A feedback spike fb=(0.903, ...) with cmd=(0.450, ...) indicates TF-stamp differentiation is noisy, so control rate is not the root cause."
+    }
+  },
+  "spike_filter_and_settling": {
+    "changes": [
+      "feedback_vel_bridge: median filter (vel_filter_window) + per-axis clamp (vel_clamp_linear/vel_clamp_angular) on TF-differentiated velocity; exposed as launch args",
+      "state_machine: new SETTLING state after the axis sequence, waits for velocity below settle_vel_thresh for settle_frames or settle_timeout, then rechecks errors and may re-enter AXIS_SWITCH for a bounded correction"
+    ],
+    "tc02_result": [
+      {"config": "default filter 3 / clamp 0.7", "error_m": 0.1538, "passed": false},
+      {"config": "window 5 / clamp 0.5", "error_m": 0.1795, "passed": false}
+    ],
+    "observation": "SETTLING ran and completed with corrections=0 because temp_odom still considered itself inside tolerance; the remaining error is not observable to the controller without an external truth source.",
+    "regression": ["TC-01", "TC-07", "TC-08", "TC-10"] + "all passed after the change",
+    "unit_tests": "106 tests, 0 failures"
+  }
 }

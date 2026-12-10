@@ -11,17 +11,20 @@ WORLD = """<sdf version="1.8"><world name="w">
   <model name="blueberry_flat_ground"><link name="l"/></model>
   <include><name>maize_01_0000</name></include>
   <include><name>nettle_0001</name></include>
+  <include><name>unknown_weed_0001</name><static>true</static></include>
   <include><name>blueberry_flat_ground</name></include>
   <gui><plugin filename="GzScene3D"/><plugin filename="Other"/></gui>
 </world></sdf>"""
 
 
-def test_optimize_world_text():
-    text, summary = optimize_world_text(WORLD)
+def _optimized_plant_includes(text):
     world = ET.fromstring(text).find('world')
+    return {include.findtext('name'): include
+            for include in world.findall('include')}
 
+
+def _assert_common_optimizations(world, summary):
     assert summary['heightmap_removed'] is True
-    assert summary['static_plants'] == 2
 
     scene = world.find('scene')
     assert scene.findtext('shadows') == 'false'
@@ -35,8 +38,30 @@ def test_optimize_world_text():
                   if model.get('name') == 'blueberry_flat_ground')
     assert ground.find('link/visual/geometry/plane') is not None
 
-    includes = {include.findtext('name'): include
-                for include in world.findall('include')}
+
+def test_optimize_world_text_keeps_plants_dynamic_by_default():
+    text, summary = optimize_world_text(WORLD)
+    world = ET.fromstring(text).find('world')
+    _assert_common_optimizations(world, summary)
+
+    includes = _optimized_plant_includes(text)
+    assert includes['maize_01_0000'].findtext('static') == 'false'
+    assert includes['nettle_0001'].findtext('static') == 'false'
+    assert includes['unknown_weed_0001'].findtext('static') == 'false'
+    assert includes['blueberry_flat_ground'].findtext('static') is None
+    assert summary['static_plants'] == 0
+    assert summary['dynamic_plants'] == 3
+
+
+def test_optimize_world_text_can_make_plants_static():
+    text, summary = optimize_world_text(WORLD, static_plants=True)
+    world = ET.fromstring(text).find('world')
+    _assert_common_optimizations(world, summary)
+
+    includes = _optimized_plant_includes(text)
     assert includes['maize_01_0000'].findtext('static') == 'true'
     assert includes['nettle_0001'].findtext('static') == 'true'
+    assert includes['unknown_weed_0001'].findtext('static') == 'true'
     assert includes['blueberry_flat_ground'].findtext('static') is None
+    assert summary['static_plants'] == 3
+    assert summary['dynamic_plants'] == 0

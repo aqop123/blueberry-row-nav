@@ -1,0 +1,21 @@
+{
+  "case": "TC-21",
+  "passed": true,
+  "reason": "SENSOR_TIMEOUT",
+  "notes": [
+    "fault=force_goal_scan_stale, expect=SENSOR_TIMEOUT, got=SENSOR_TIMEOUT"
+  ],
+  "elapsed_s": 0.348,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

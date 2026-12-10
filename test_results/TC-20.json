@@ -1,0 +1,22 @@
+{
+  "case": "TC-10",
+  "passed": true,
+  "reason": "ROTATION_RIGHT_WALL_BLOCKED",
+  "notes": [
+    "expect=ROTATION_RIGHT_WALL_BLOCKED, got=ROTATION_RIGHT_WALL_BLOCKED",
+    "fault=force_right_wall, injected=True"
+  ],
+  "elapsed_s": 0.487,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

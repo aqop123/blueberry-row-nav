@@ -1,0 +1,25 @@
+{
+  "case": "TC-32",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "error=0.0000 m (ex=-0.0000, ey=0.0000)",
+    "yaw_error=0.0367 rad",
+    "axes=['z'], violations=0"
+  ],
+  "elapsed_s": 14.76,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -3.102167937178908e-17,
+    -7.0,
+    -3.105655140823098
+  ],
+  "axes": [
+    "z"
+  ],
+  "axis_violations": 0
+}

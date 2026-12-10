@@ -3,17 +3,21 @@
   "passed": true,
   "reason": "STALL",
   "notes": [
-    "fault=simulate_stall"
+    "fault=simulate_stall, injected=True, state=SAFETY_STOP, reason=STALL"
   ],
-  "elapsed_s": 3.07,
+  "elapsed_s": 4.868,
   "start": [
-    -3.592626425095846e-05,
-    -6.592001944971729,
-    1.5714471750439967
+    0.0,
+    -7.0,
+    1.5707963267948963
   ],
   "final": [
-    -0.0003341901811947956,
-    -6.187850688651563,
-    1.5720928011134554
-  ]
+    -2.4738903221320357e-13,
+    -6.592000000002181,
+    1.57079632679489
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
 }

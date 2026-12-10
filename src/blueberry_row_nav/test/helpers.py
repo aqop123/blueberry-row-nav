@@ -1,8 +1,8 @@
 """Shared test helpers for the orchestration package."""
 
 from blueberry_row_nav.params import ALL_SPEC_GROUPS
-from blueberry_row_nav_common.params import values_from_specs
-from blueberry_row_nav_common.testing import make_scan
+from blueberry_row_nav.common.params import values_from_specs
+from blueberry_row_nav.common.testing import make_scan
 
 __all__ = ['make_params', 'make_scan']
 

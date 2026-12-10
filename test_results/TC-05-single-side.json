@@ -1,0 +1,23 @@
+{
+  "case": "TC-05A",
+  "passed": false,
+  "reason": "",
+  "notes": [
+    "right_lost=False, degraded=False, error=1.4745 m (ex=-1.4745, ey=0.0000)"
+  ],
+  "elapsed_s": 90.453,
+  "start": [
+    0.0,
+    -2.5,
+    1.5707963267948963
+  ],
+  "final": [
+    -2.809106441169448e-15,
+    -1.4745027406973235,
+    1.5707963267948868
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

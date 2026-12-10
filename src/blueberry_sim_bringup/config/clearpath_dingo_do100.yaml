@@ -8,12 +8,30 @@ system:
     namespace: do100_0000
 sensors:
   lidar2d:
+    # Left-front: inside the chassis footprint, above the collision shell.
     - model: hokuyo_ust
       urdf_enabled: true
       launch_enabled: true
       parent: front_2_mount
-      xyz: [0.0, 0.0, 0.0]
+      xyz: [0.0, 0.18, 0.0]
       rpy: [0.0, 0.0, 0.0]
       ros_parameters:
         urg_node:
           laser_frame_id: lidar2d_0_laser
+          # 260 deg field of view, matching the real bridge defaults.
+          angle_min: -2.2689280275926285
+          angle_max: 2.2689280275926285
+
+    # Right-rear: same footprint, rotated to cover the rear hemisphere.
+    - model: hokuyo_ust
+      urdf_enabled: true
+      launch_enabled: true
+      parent: rear_2_mount
+      xyz: [0.0, -0.18, 0.0]
+      rpy: [0.0, 0.0, 3.141592653589793]
+      ros_parameters:
+        urg_node:
+          laser_frame_id: lidar2d_1_laser
+          # 260 deg field of view, matching the real bridge defaults.
+          angle_min: -2.2689280275926285
+          angle_max: 2.2689280275926285

@@ -1,0 +1,2 @@
+data: '{"left_valid": true, "right_valid": true, "centerline_valid": true, "percep_code": "OK", "percep_ok": true, "d_C": -0.1634383690...'
+---

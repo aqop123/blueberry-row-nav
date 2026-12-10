@@ -1,0 +1,23 @@
+{
+  "case": "TC-25",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "conf_slow=True, degraded=True, error=0.0109 m"
+  ],
+  "elapsed_s": 15.779,
+  "start": [
+    -4.228778304257842e-20,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -9.066740762419645e-14,
+    -5.989099402185835,
+    1.5707963267948852
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

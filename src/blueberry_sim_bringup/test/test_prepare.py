@@ -68,6 +68,16 @@ def test_gazebo_target_pids_ignores_unrelated_processes():
     assert gazebo_target_pids(processes, protected={1}) == set()
 
 
+def test_gazebo_target_pids_reclaims_orphaned_viz_node():
+    processes = {
+        1: (0, 'init'),
+        30: (1, '/usr/bin/python3 /ws/install/blueberry_row_nav/lib/'
+                'blueberry_row_nav/row_navigation_viz --ros-args '
+                '-r __node:=row_navigation_viz'),
+    }
+    assert gazebo_target_pids(processes, protected={1}) == {30}
+
+
 def test_prepare_world_replaces_heightmap_and_optimizes(tmp_path):
     worlds = tmp_path / 'worlds'
     worlds.mkdir()
@@ -91,9 +101,31 @@ def test_prepare_world_replaces_heightmap_and_optimizes(tmp_path):
     root = ET.fromstring(text)
     assert all(model.get('name') != 'heightmap'
                for model in root.iter('model'))
-    assert '<static>true</static>' in text
+    assert '<static>false</static>' in text
     assert summary['heightmap_removed'] is True
+    assert summary['static_plants'] == 0
+    assert summary['dynamic_plants'] == 1
+
+
+def test_prepare_world_can_keep_plants_static(tmp_path):
+    worlds = tmp_path / 'worlds'
+    worlds.mkdir()
+    world = worlds / 'test.world'
+    world.write_text(
+        '<sdf version="1.8"><world name="w">'
+        '<model name="heightmap"><link name="link"/></model>'
+        '<model name="blueberry_flat_ground"><link name="link"/></model>'
+        '<include><name>maize_01_0000</name></include>'
+        '</world></sdf>')
+
+    world_file, summary = prepare_world(
+        worlds, 'test.world', True, tmp_path / 'runtime',
+        static_plants=True)
+
+    text = world_file.read_text()
+    assert '<static>true</static>' in text
     assert summary['static_plants'] == 1
+    assert summary['dynamic_plants'] == 0
 
 
 PLATFORM_LAUNCH = """

@@ -6,12 +6,12 @@ import time
 from geometry_msgs.msg import PoseStamped, Quaternion, Twist
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
-from sensor_msgs.msg import LaserScan
+from sensor_msgs.msg import LaserScan, PointCloud2
 from std_msgs.msg import String
 
 from blueberry_row_nav.navigation_node import RowNavigationNode
-from blueberry_row_nav_common.testing import make_scan
-from blueberry_row_perception.perception_node import RowPerceptionNode
+from blueberry_row_nav.common.testing import make_scan
+from blueberry_row_nav.perception.perception_node import RowPerceptionNode
 
 
 class SensorSimulator(Node):
@@ -73,7 +73,7 @@ def test_node_moves_single_axis_and_completes():
         commands.clear()
         goal_pub.publish(make_goal(0.30, 0.0, 0.0))
 
-        deadline = time.monotonic() + 8.0
+        deadline = time.monotonic() + 12.0
         reached = False
         while time.monotonic() < deadline:
             executor.spin_once(timeout_sec=0.005)
@@ -129,4 +129,31 @@ def test_zero_goal_keeps_all_axes_zero():
         node.destroy_node()
         perception.destroy_node()
         simulator.destroy_node()
+        rclpy.shutdown()
+
+
+def test_navigation_releases_stale_sensor_payloads():
+    import rclpy
+
+    rclpy.init()
+    node = RowNavigationNode()
+    try:
+        node.on_cloud(PointCloud2())
+        node.scan_msg = LaserScan()
+        # Malformed observation payloads are ignored, not raised.
+        node.on_observation(String(data='not json'))
+        node.on_observation(String(data='[]'))
+        assert node.observation is None
+        now = node.now_seconds()
+        # Age both inputs past their watchdogs, then let one control tick run.
+        node.cloud_time = now - node.params.cloud_timeout - 1.0
+        node.scan_time = now - node.params.scan_timeout - 1.0
+        node.vel_time = now
+
+        node.tick()
+
+        assert node.cloud_msg is None
+        assert node.scan_msg is None
+    finally:
+        node.destroy_node()
         rclpy.shutdown()

@@ -7,7 +7,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
-from blueberry_row_perception.params import node_overrides
+from blueberry_row_nav.perception.params import node_overrides
 
 
 def generate_launch_description():
@@ -18,12 +18,11 @@ def generate_launch_description():
 
     return LaunchDescription([
         Node(
-            package='blueberry_row_perception',
+            package='blueberry_row_nav',
             executable='row_perception',
             name='row_perception',
             output='screen',
-            parameters=[{'perception_rate': 20.0},
-                        node_overrides(nav_section)],
+            parameters=[node_overrides(nav_section)],
         ),
         Node(
             package='blueberry_row_nav',

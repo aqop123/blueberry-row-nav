@@ -1,12 +1,20 @@
 row_navigation:
   ros__parameters:
     feedback_vel_topic: "/feedback_vel"
+    reference_scan_topic: "/scan"
+    fused_cloud_topic: "/lidar/points_fused"
+    # 融合点云超时后允许单 scan 兼容路径接管（秒）
+    cloud_timeout: 0.30
+    # 感知观测停止更新时的运行看门狗（秒）
+    observation_timeout: 0.30
     # do100: chassis_link->default_mount->front_0/1/2_mount (3 x 0.08 m),
     # lidar optical centre at x=0.24 m, y=0.0, yaw=0.0 in base_link.
     laser_x_offset: 0.24
     laser_y_offset: 0.0
     laser_yaw_offset: 0.0
-    control_rate: 10.0
+    control_rate: 20.0
+    # 感知定时器频率上限（Hz）；无新点云时不会重复计算/发布。
+    perception_rate: 20.0
 
     row_width: 1.50
     roi_x_min: 0.25
@@ -47,6 +55,8 @@ row_navigation:
     goal_front_stop_dist: 0.45
     goal_rear_stop_dist: 0.45
     goal_side_stop_dist: 0.22
+    # 目标预检前向最远检查距离，与感知 ROI 的 roi_x_max 解耦。
+    goal_corridor_x_max: 3.50
 
     vx_max: 0.45
     vy_max: 0.25

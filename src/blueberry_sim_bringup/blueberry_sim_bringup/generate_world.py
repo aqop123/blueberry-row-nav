@@ -20,6 +20,15 @@ BOOTSTRAP_Y = -7.0
 GAP_Y = (-1.0, 1.0)
 RIGHT_ROW_X = 0.85
 OBSTACLE = {'x': -0.30, 'y': BOOTSTRAP_Y + 0.80, 'z': 0.30, 'radius': 0.10}
+LATERAL_OBSTACLE = {'x': -0.45, 'y': BOOTSTRAP_Y, 'z': 0.30, 'radius': 0.10}
+# Bumper-contact obstacles for the FRONT_BLOCKED / REAR_BLOCKED prechecks.
+# The cylinder surface lands ~1 cm outside the body envelope, so the
+# immediate front/rear clearance is inside goal_*_stop_dist without the
+# obstacle overlapping the chassis at spawn.
+FRONT_CONTACT_OBSTACLE = {
+    'x': 0.0, 'y': BOOTSTRAP_Y + 0.46, 'z': 0.30, 'radius': 0.10}
+REAR_CONTACT_OBSTACLE = {
+    'x': 0.0, 'y': BOOTSTRAP_Y - 0.46, 'z': 0.30, 'radius': 0.10}
 
 
 def _package_share() -> Path:
@@ -88,28 +97,48 @@ def _add_sensor_systems(world: ET.Element) -> None:
     raise RuntimeError('SceneBroadcaster plugin not found in generated world')
 
 
-def _add_obstacle(world: ET.Element) -> None:
+def _add_obstacle(world: ET.Element, specs=None) -> None:
     root = world.find('world')
-    model = ET.SubElement(root, 'model', {'name': 'protruding_branch'})
-    ET.SubElement(model, 'pose').text = (
-        f"{OBSTACLE['x']} {OBSTACLE['y']} {OBSTACLE['z']} 0 0 0")
-    link = ET.SubElement(model, 'link', {'name': 'protruding_branch_link'})
-    inertial = ET.SubElement(link, 'inertial')
-    ET.SubElement(inertial, 'mass').text = '1.0'
-    inertia = ET.SubElement(inertial, 'inertia')
-    for tag, value in (('ixx', '0.01'), ('ixy', '0'), ('ixz', '0'),
-                       ('iyy', '0.01'), ('iyz', '0'), ('izz', '0.01')):
-        ET.SubElement(inertia, tag).text = value
-    collision = ET.SubElement(link, 'collision', {'name': 'collision'})
-    geometry = ET.SubElement(collision, 'geometry')
-    cylinder = ET.SubElement(geometry, 'cylinder')
-    ET.SubElement(cylinder, 'radius').text = str(OBSTACLE['radius'])
-    ET.SubElement(cylinder, 'length').text = '0.60'
+    if specs is None:
+        specs = (('protruding_branch', OBSTACLE),
+                 ('lateral_branch', LATERAL_OBSTACLE))
+    for model_name, spec in specs:
+        model = ET.SubElement(root, 'model', {'name': model_name})
+        ET.SubElement(model, 'pose').text = (
+            f"{spec['x']} {spec['y']} {spec['z']} 0 0 0")
+        link = ET.SubElement(model, 'link', {'name': f'{model_name}_link'})
+        inertial = ET.SubElement(link, 'inertial')
+        ET.SubElement(inertial, 'mass').text = '1.0'
+        inertia = ET.SubElement(inertial, 'inertia')
+        for tag, value in (('ixx', '0.01'), ('ixy', '0'), ('ixz', '0'),
+                           ('iyy', '0.01'), ('iyz', '0'), ('izz', '0.01')):
+            ET.SubElement(inertia, tag).text = value
+        # gpu_lidar raycasts against the render scene, so a collision-only
+        # model is invisible.  Keep visual and collision geometry identical.
+        for name in ('visual', 'collision'):
+            element = ET.SubElement(link, name, {'name': name})
+            geometry = ET.SubElement(element, 'geometry')
+            cylinder = ET.SubElement(geometry, 'cylinder')
+            ET.SubElement(cylinder, 'radius').text = str(spec['radius'])
+            ET.SubElement(cylinder, 'length').text = '0.60'
 
 
 def _write_world(path: Path, tree: ET.ElementTree) -> None:
     ET.indent(tree, space='  ')
     tree.write(path, encoding='utf-8', xml_declaration=True)
+
+
+def write_test_worlds(worlds_dir: Path) -> None:
+    """Write the bumper-contact variants used by the precheck acceptance cases."""
+    base = Path(worlds_dir) / 'blueberry_rows.world'
+    front = ET.parse(base)
+    _add_obstacle(front.getroot(),
+                  specs=(('front_contact', FRONT_CONTACT_OBSTACLE),))
+    _write_world(Path(worlds_dir) / 'blueberry_rows_front_contact.world', front)
+    rear = ET.parse(base)
+    _add_obstacle(rear.getroot(),
+                  specs=(('rear_contact', REAR_CONTACT_OBSTACLE),))
+    _write_world(Path(worlds_dir) / 'blueberry_rows_rear_contact.world', rear)
 
 
 def main() -> None:
@@ -140,9 +169,16 @@ def main() -> None:
     base_world = worlds_dir / 'blueberry_rows.world'
     _write_world(base_world, tree)
 
+    front_tree = ET.parse(base_world)
+    _add_obstacle(front_tree.getroot(),
+                  specs=(('protruding_branch', OBSTACLE),))
+    _write_world(worlds_dir / 'blueberry_rows_front_obstacle.world', front_tree)
+
     obstacle_tree = ET.parse(base_world)
     _add_obstacle(obstacle_tree.getroot())
     _write_world(worlds_dir / 'blueberry_rows_obstacle.world', obstacle_tree)
+
+    write_test_worlds(worlds_dir)
 
     with (worlds_dir / 'gt_map.csv').open('w', newline='') as handle:
         writer = csv.writer(handle)
@@ -159,6 +195,7 @@ def main() -> None:
         'right_missing_gap': {'x': row_centers[2], 'y': list(GAP_Y)},
         'removed_crop_models': len(removed),
         'obstacle': OBSTACLE,
+        'lateral_obstacle': LATERAL_OBSTACLE,
         'seed': generator.wd.seed,
     }
     (worlds_dir / 'field_structure.json').write_text(

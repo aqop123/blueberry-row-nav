@@ -1,0 +1,23 @@
+{
+  "case": "TC-34",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "paused=True, error=0.0615 m"
+  ],
+  "elapsed_s": 19.201,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.3103629143824746e-13,
+    -4.938474139103424,
+    1.5707963267948797
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

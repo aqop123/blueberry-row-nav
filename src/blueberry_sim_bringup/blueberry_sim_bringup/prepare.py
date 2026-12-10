@@ -36,6 +36,23 @@ GAZEBO_COMMAND_PATTERNS = (
     'gazebo --verbose',
 )
 
+# A stale launch tree can outlive its `ros2 launch` parent.  These patterns
+# identify this workspace's simulation nodes so a new launch can reclaim them.
+# In particular, more than one row_navigation_viz would publish conflicting
+# odom -> temp_odom transforms and make RViz's frame jump.
+STALE_SIM_COMMAND_PATTERNS = GAZEBO_COMMAND_PATTERNS + (
+    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_navigation',
+    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_navigation_viz',
+    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_perception',
+    '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/feedback_vel_bridge',
+    '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/tf_relay',
+    '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/sim_diagnostics',
+    '/install/laser_bridge/lib/laser_bridge/dual_lidar_fusion_node',
+    '__ns:=/do100_0000',
+    '__node:=clock_bridge',
+    '__node:=ground_truth_bridge',
+)
+
 
 def list_processes():
     """Return ``{pid: (ppid, command)}`` for the current process table."""
@@ -60,11 +77,11 @@ def ancestor_pids(pid, processes):
 
 
 def gazebo_target_pids(processes, protected):
-    """PIDs of stale Gazebo launches (and their helpers), or an empty set."""
+    """PIDs of stale simulation launches (and their helpers), or an empty set."""
     targets = {
         pid for pid, (_, command) in processes.items()
         if pid not in protected
-        and any(pattern in command for pattern in GAZEBO_COMMAND_PATTERNS)
+        and any(pattern in command for pattern in STALE_SIM_COMMAND_PATTERNS)
     }
     # A Gazebo process is normally started by a `ros2 launch` that also owns
     # the bridges and other sim nodes.  Kill that whole stale launch tree so
@@ -203,7 +220,8 @@ def prepare_robot_description(setup_path: Path, use_sim_time) -> str:
 
 
 def prepare_world(worlds_dir: Path, world_name: str, optimize: bool,
-                  runtime_dir: Path = None) -> tuple:
+                  runtime_dir: Path = None,
+                  static_plants: bool = False) -> tuple:
     """Resolve the heightmap placeholder, optionally optimize, write runtime world."""
     worlds_dir = Path(worlds_dir)
     runtime_dir = Path(runtime_dir) if runtime_dir is not None else (
@@ -213,9 +231,14 @@ def prepare_world(worlds_dir: Path, world_name: str, optimize: bool,
     world_text = world_text.replace(
         '@HEIGHTMAP_PATH@',
         str(worlds_dir / 'virtual_maize_field_heightmap.png'))
-    summary = {'heightmap_removed': False, 'static_plants': 0}
+    summary = {
+        'heightmap_removed': False,
+        'static_plants': 0,
+        'dynamic_plants': 0,
+    }
     if optimize:
-        world_text, summary = optimize_world_text(world_text)
+        world_text, summary = optimize_world_text(
+            world_text, static_plants=static_plants)
     world_file = runtime_dir / world_name
     world_file.write_text(world_text, encoding='utf-8')
     return world_file, summary

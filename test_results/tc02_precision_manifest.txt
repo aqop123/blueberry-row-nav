@@ -1,0 +1,7 @@
+dist_1.0m|1.0|tc02_prec_d1p0.json
+dist_2.0m|2.0|tc02_prec_d2p0.json
+dist_3.0m|3.0|tc02_prec_d3p0.json
+dist_5.0m|5.0|tc02_prec_d5p0.json
+repeat_1|3.0|tc02_prec_rep1.json
+repeat_2|3.0|tc02_prec_rep2.json
+repeat_3|3.0|tc02_prec_rep3.json

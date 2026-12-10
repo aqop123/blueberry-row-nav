@@ -1,0 +1,23 @@
+{
+  "case": "TC-23",
+  "passed": true,
+  "reason": "AXIS_SWITCH_TIMEOUT",
+  "notes": [
+    "fault=simulate_stall, reason=AXIS_SWITCH_TIMEOUT"
+  ],
+  "elapsed_s": 14.131,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -8.460750681852938e-14,
+    -6.592000203984516,
+    1.5707963267948926
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

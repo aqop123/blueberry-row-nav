@@ -1,0 +1,21 @@
+{
+  "case": "TC-10",
+  "passed": true,
+  "reason": "NO_REAR_SCAN",
+  "notes": [
+    "expect=NO_REAR_SCAN, got=NO_REAR_SCAN"
+  ],
+  "elapsed_s": 0.375,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

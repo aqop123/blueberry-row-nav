@@ -1,0 +1,496 @@
+"""Single-axis time-divisible navigation state machine and watchdogs."""
+
+import math
+from typing import List, Optional, Tuple
+
+from blueberry_row_nav.common.geometry import clamp
+from blueberry_row_nav.common.status import NavState, Reason
+from blueberry_row_nav.common.types import (
+    ControlOutput, GoalCheckResult, RowObservation)
+from blueberry_row_nav.odom.odom import TempOdom
+
+IDLE = NavState.IDLE
+GOAL_CHECK = NavState.GOAL_CHECK
+AXIS_SWITCH = NavState.AXIS_SWITCH
+ALIGN_CENTERLINE = NavState.ALIGN_CENTERLINE
+SHIFT_Y = NavState.SHIFT_Y
+MOVE_X = NavState.MOVE_X
+FINAL_YAW = NavState.FINAL_YAW
+SETTLING = NavState.SETTLING
+SAFETY_STOP = NavState.SAFETY_STOP
+
+MOVING_STATES = (ALIGN_CENTERLINE, SHIFT_Y, MOVE_X, FINAL_YAW)
+PERCEPTION_STATES = (ALIGN_CENTERLINE, SHIFT_Y, MOVE_X)
+
+AXIS_LIMITS = {
+    'X': ('vx_min', 'vx_max'),
+    'Y': ('vy_min', 'vy_max'),
+    'Z': ('wz_min', 'wz_max'),
+}
+PHASE_AXIS = {
+    ALIGN_CENTERLINE: 'Z',
+    SHIFT_Y: 'Y',
+    MOVE_X: 'X',
+    FINAL_YAW: 'Z',
+}
+CMD_KEY = {'X': 'x', 'Y': 'y', 'Z': 'z'}
+
+
+class NavigationStateMachine:
+    def __init__(self, params, odom: TempOdom):
+        self.params = params
+        self.odom = odom
+        self.state = IDLE
+        self.reason = ''
+        self.phase_queue: List[str] = []
+        self.pending_phase: Optional[str] = None
+        self.active_axis: Optional[str] = None
+        self.switch_axis: Optional[str] = None
+        self.switch_direction = 1.0
+        self.switch_start = 0.0
+        self.switch_confirm = 0
+        self.switch_trusted = False
+        self.paused = False
+        self.stall_start: Optional[float] = None
+        self.settle_start = 0.0
+        self.settle_stable = 0
+        self.settle_corrections = 0
+        self.command = {'x': 0.0, 'y': 0.0, 'z': 0.0}
+        self.latest_observation: Optional[RowObservation] = None
+        self.last_now = 0.0
+        self.event = ''
+
+    def accept_goal(self, goal: GoalCheckResult, observation: Optional[RowObservation],
+                    now: float) -> ControlOutput:
+        params = self.params
+        self.latest_observation = observation
+        self.last_now = now
+        self.event = ''
+        self.reset_command()
+        self.stall_start = None
+        self.paused = False
+        self.switch_confirm = 0
+        self.settle_corrections = 0
+        if (goal.zero_motion
+                or (abs(goal.x) <= params.x_tol
+                    and abs(goal.y) <= params.y_tol
+                    and abs(goal.yaw) <= params.yaw_tol)):
+            self.odom.deactivate()
+            self.state = IDLE
+            self.reason = Reason.ZERO_GOAL
+            return self.output()
+
+        self.odom.reset(goal.x, goal.y, goal.yaw)
+        self.state = GOAL_CHECK
+        self.reason = ''
+        self.phase_queue = []
+        translating = (abs(goal.x) > params.x_tol
+                       or abs(goal.y) > params.y_tol)
+        if translating:
+            # A pure lateral command (|x| <= x_tol) has no travel along the
+            # row, so centerline alignment (a Z-axis rotation) would only
+            # rotate the chassis in place without contributing to the
+            # requested motion.  Skip it so a pure strafe stays a pure
+            # strafe; alignment is still required whenever there is a
+            # forward/backward component that must follow the row.
+            has_forward = abs(goal.x) > params.x_tol
+            if (has_forward and observation is not None
+                    and abs(observation.heading_error) > params.yaw_tol):
+                self.phase_queue.append(ALIGN_CENTERLINE)
+            self.phase_queue.append(SHIFT_Y)
+            self.phase_queue.append(MOVE_X)
+        if abs(self.odom.body_errors().eyaw) > params.yaw_tol:
+            self.phase_queue.append(FINAL_YAW)
+        self.active_axis = None
+        self.advance(now)
+        return self.output()
+
+    def tick(self, now: float, dt: float, observation: Optional[RowObservation],
+             velocity: Tuple[float, float, float], scan_ok: bool,
+             vel_ok: bool, observation_ok: bool = True,
+             vel_samples=None) -> ControlOutput:
+        params = self.params
+        self.latest_observation = observation
+        self.last_now = now
+        self.event = ''
+        if not scan_ok:
+            return self.stop(Reason.SCAN_TIMEOUT)
+        if not vel_ok:
+            return self.stop(Reason.VEL_TIMEOUT)
+        if self.state in PERCEPTION_STATES and observation is not None \
+                and not observation.percep_ok:
+            return self.stop(observation.percep_code)
+
+        if self.state in PERCEPTION_STATES and observation is None:
+            return self.stop(Reason.PERCEPTION_UNAVAILABLE)
+
+        # A perception message that exists but has stopped updating is just
+        # as dangerous as a missing one: do not keep driving on stale errors.
+        if not observation_ok and (
+                self.state in MOVING_STATES or self.state == AXIS_SWITCH):
+            return self.stop(Reason.PERCEPTION_UNAVAILABLE)
+
+        # MOVE_X may pause because the forward corridor is blocked.  Decide
+        # that before integrating, otherwise the previous tick's velocity is
+        # still integrated for one extra cycle while a zero command is issued.
+        if self.state == MOVE_X:
+            self.paused = self.move_x_blocked(observation)
+
+        if self.state == AXIS_SWITCH:
+            self.switch_trusted = self.check_axis_switch(
+                velocity, self.switch_axis, self.switch_direction)
+            gate = self.switch_trusted
+        elif self.state in MOVING_STATES or self.state == SETTLING:
+            gate = not self.paused
+        else:
+            gate = False
+        if vel_samples is None:
+            self.odom.integrate(velocity, dt, gating_ok=gate)
+        else:
+            for sample_velocity, sample_dt in vel_samples:
+                self.odom.integrate(
+                    sample_velocity, sample_dt, gating_ok=gate)
+
+        if self.state == SETTLING:
+            return self.update_settling(now, velocity)
+
+        if self.state == IDLE or self.state == GOAL_CHECK:
+            self.reset_command()
+            return self.output()
+        if self.state == SAFETY_STOP:
+            self.reset_command()
+            return self.output()
+
+        if self.state == AXIS_SWITCH:
+            actual = self.axis_velocity(velocity, self.switch_axis)
+            if self.switch_trusted:
+                self.switch_confirm += 1
+                if self.switch_confirm >= params.axis_switch_confirm_frames:
+                    self.event = (
+                        f'AXIS_SWITCH_OK axis={self.switch_axis} '
+                        f'next={self.pending_phase} '
+                        f'elapsed={now - self.switch_start:.2f}s '
+                        f'actual={actual:+.3f}')
+                    if self.axis_target_reached(self.pending_phase, observation):
+                        self.advance(now)
+                        return self.output()
+                    self.active_axis = self.switch_axis
+                    self.state = self.pending_phase
+                    self.paused = False
+                else:
+                    self.command_minimum(self.switch_axis, self.switch_direction)
+                    return self.output()
+            else:
+                self.command_minimum(self.switch_axis, self.switch_direction)
+                if now - self.switch_start > params.axis_switch_timeout:
+                    self.event = (
+                        f'AXIS_SWITCH_TIMEOUT axis={self.switch_axis} '
+                        f'next={self.pending_phase} '
+                        f'elapsed={now - self.switch_start:.2f}s '
+                        f'actual={actual:+.3f} '
+                        f'thresh={params.axis_switch_move_thresh:.3f}')
+                    return self.stop(Reason.AXIS_SWITCH_TIMEOUT)
+                return self.output()
+
+        if self.check_stall(now, velocity):
+            return self.stop(Reason.STALL)
+
+        return self.control_active_phase(now, dt, observation, velocity)
+
+    def control_active_phase(self, now: float, dt: float,
+                             observation: Optional[RowObservation],
+                             velocity: Tuple[float, float, float]) -> ControlOutput:
+        params = self.params
+        errors = self.odom.body_errors()
+        speed_scale = observation.speed_scale if observation is not None else 1.0
+        raw = 0.0
+        axis = self.active_axis
+        self.paused = False
+
+        if self.state == ALIGN_CENTERLINE:
+            error = observation.heading_error
+            if abs(error) <= params.yaw_tol:
+                self.advance(now)
+                return self.output()
+            raw = params.kp_yaw * error - params.kd_yaw * velocity[2]
+            raw *= speed_scale
+        elif self.state == SHIFT_Y:
+            if abs(errors.ey) <= params.y_tol:
+                self.advance(now)
+                return self.output()
+            self.check_side_clearance(errors.ey, observation)
+            if self.state == SAFETY_STOP:
+                return self.output()
+            raw = params.kp_y * errors.ey * speed_scale
+        elif self.state == MOVE_X:
+            if abs(errors.ex) <= params.x_tol:
+                self.advance(now)
+                return self.output()
+            if (abs(observation.heading_error) > params.realign_yaw_thresh
+                    and abs(errors.ex) > params.realign_min_remaining):
+                self.phase_queue.insert(0, MOVE_X)
+                self.phase_queue.insert(0, ALIGN_CENTERLINE)
+                self.active_axis = None
+                self.advance(now)
+                return self.output()
+            corridor_scale = self.forward_corridor_scale(errors.ex, observation)
+            if corridor_scale <= 0.0:
+                self.paused = True
+                self.reset_command()
+                return self.output()
+            raw = params.kp_x * errors.ex * speed_scale * corridor_scale
+        elif self.state == FINAL_YAW:
+            if abs(errors.eyaw) <= params.yaw_tol:
+                self.advance(now)
+                return self.output()
+            envelope = observation.envelope if observation is not None else None
+            if envelope is not None and envelope.rot_min < envelope.rot_radius:
+                return self.stop(Reason.ROTATION_DISC_BLOCKED)
+            raw = params.kp_yaw * errors.eyaw - params.kd_yaw * velocity[2]
+
+        self.set_axis_command(axis, raw, dt)
+        return self.output()
+
+    def update_settling(self, now: float,
+                        velocity: Tuple[float, float, float]) -> ControlOutput:
+        """Wait for a real stop, then recheck the final pose before closing."""
+        params = self.params
+        self.reset_command()
+        speed = max(abs(value) for value in velocity)
+        if speed < params.settle_vel_thresh:
+            self.settle_stable += 1
+        else:
+            self.settle_stable = 0
+        elapsed = now - self.settle_start
+        if (self.settle_stable < params.settle_frames
+                and elapsed < params.settle_timeout):
+            return self.output()
+
+        errors = self.odom.body_errors()
+        within = (abs(errors.ex) <= params.x_tol
+                  and abs(errors.ey) <= params.y_tol
+                  and abs(errors.eyaw) <= params.yaw_tol)
+        if within or self.settle_corrections >= params.settle_max_corrections:
+            self.odom.deactivate()
+            self.state = IDLE
+            self.reason = Reason.GOAL_REACHED
+            self.active_axis = None
+            self.event = (
+                f'GOAL_REACHED after settle elapsed={elapsed:.2f}s '
+                f'corrections={self.settle_corrections}')
+            return self.output()
+
+        candidates = (
+            (abs(errors.ex) / params.x_tol, MOVE_X, errors.ex),
+            (abs(errors.ey) / params.y_tol, SHIFT_Y, errors.ey),
+            (abs(errors.eyaw) / params.yaw_tol, FINAL_YAW, errors.eyaw),
+        )
+        _, phase, error = max(candidates, key=lambda item: item[0])
+        self.settle_corrections += 1
+        self.phase_queue = []
+        self.active_axis = None
+        self.settle_stable = 0
+        self.settle_start = now
+        self.event = (f'SETTLE_CORRECT phase={phase} error={error:+.4f} '
+                      f'count={self.settle_corrections}')
+        self.begin_axis_switch(
+            PHASE_AXIS[phase], math.copysign(1.0, error) or 1.0, phase, now)
+        return self.output()
+
+    def check_axis_switch(self, velocity: Tuple[float, float, float],
+                          axis: Optional[str], direction: float) -> bool:
+        if axis is None:
+            return False
+        actual = {'X': velocity[0], 'Y': velocity[1], 'Z': velocity[2]}[axis]
+        return (actual * direction >= self.params.axis_switch_move_thresh)
+
+    def axis_target_reached(self, phase: Optional[str],
+                            observation: Optional[RowObservation]) -> bool:
+        params = self.params
+        errors = self.odom.body_errors()
+        if phase == ALIGN_CENTERLINE:
+            return (observation is not None
+                    and abs(observation.heading_error) <= params.yaw_tol)
+        if phase == SHIFT_Y:
+            return abs(errors.ey) <= params.y_tol
+        if phase == MOVE_X:
+            return abs(errors.ex) <= params.x_tol
+        if phase == FINAL_YAW:
+            return abs(errors.eyaw) <= params.yaw_tol
+        return False
+
+    def begin_axis_switch(self, axis: str, direction: float,
+                          next_phase: str, now: float):
+        self.state = AXIS_SWITCH
+        self.pending_phase = next_phase
+        self.switch_axis = axis
+        self.switch_direction = direction
+        self.switch_start = now
+        self.switch_confirm = 0
+        self.switch_trusted = False
+        self.stall_start = None
+        self.paused = False
+        self.event = (f'AXIS_SWITCH_START axis={axis} '
+                      f'dir={direction:+.0f} next={next_phase}')
+        self.command_minimum(axis, direction)
+
+    def advance(self, now: float):
+        while self.phase_queue:
+            phase = self.phase_queue.pop(0)
+            if self.axis_target_reached(phase, self.latest_observation):
+                continue
+            axis = PHASE_AXIS[phase]
+            errors = self.odom.body_errors()
+            if phase == ALIGN_CENTERLINE:
+                if self.latest_observation is None:
+                    self.stop(Reason.PERCEPTION_UNAVAILABLE)
+                    return
+                direction = math.copysign(
+                    1.0, self.latest_observation.heading_error)
+            elif phase == SHIFT_Y:
+                direction = math.copysign(1.0, errors.ey)
+            elif phase == MOVE_X:
+                direction = math.copysign(1.0, errors.ex)
+            else:
+                direction = math.copysign(1.0, errors.eyaw)
+            if direction == 0.0:
+                direction = 1.0
+            if axis != self.active_axis:
+                self.begin_axis_switch(axis, direction, phase, now)
+            else:
+                self.state = phase
+                self.pending_phase = phase
+                self.paused = False
+            return
+        self.reset_command()
+        self.state = SETTLING
+        self.reason = ''
+        self.settle_start = now
+        self.settle_stable = 0
+        self.active_axis = None
+
+    def move_x_blocked(self, observation: Optional[RowObservation]) -> bool:
+        """Return whether MOVE_X must pause because the forward corridor is closed."""
+        if self.state != MOVE_X or observation is None:
+            return False
+        errors = self.odom.body_errors()
+        if abs(errors.ex) <= self.params.x_tol:
+            return False
+        return self.forward_corridor_scale(errors.ex, observation) <= 0.0
+
+    def check_side_clearance(self, error: float,
+                             observation: Optional[RowObservation]):
+        if observation is None or observation.envelope is None:
+            return
+        envelope = observation.envelope
+        if error > 0.0 and envelope.left_clear < self.params.side_stop_dist:
+            self.stop(Reason.SIDE_CLEARANCE_LEFT)
+        if error < 0.0 and envelope.right_clear < self.params.side_stop_dist:
+            self.stop(Reason.SIDE_CLEARANCE_RIGHT)
+
+    def forward_corridor_scale(self, error: float,
+                               observation: Optional[RowObservation]) -> float:
+        params = self.params
+        if observation is None or observation.envelope is None:
+            return 1.0
+        envelope = observation.envelope
+        if error > 0.0:
+            distance, stop, slow = (envelope.front, params.front_stop_dist,
+                                    params.front_slow_dist)
+        else:
+            distance, stop, slow = (envelope.rear, params.rear_stop_dist,
+                                    params.rear_slow_dist)
+        if distance <= stop:
+            return 0.0
+        if distance >= slow:
+            return 1.0
+        return (distance - stop) / (slow - stop)
+
+    def check_stall(self, now: float,
+                    velocity: Tuple[float, float, float]) -> bool:
+        params = self.params
+        axis = self.active_axis
+        if axis is None or self.paused:
+            self.stall_start = None
+            return False
+        key = CMD_KEY[axis]
+        actual = {'X': velocity[0], 'Y': velocity[1], 'Z': velocity[2]}[axis]
+        if (abs(self.command[key]) >= params.stall_cmd_thresh
+                and abs(actual) < params.stall_vel_thresh):
+            if self.stall_start is None:
+                self.stall_start = now
+            return now - self.stall_start > params.stall_timeout
+        self.stall_start = None
+        return False
+
+    def command_minimum(self, axis: str, direction: float):
+        self.reset_command()
+        key = CMD_KEY[axis]
+        self.command[key] = direction * getattr(
+            self.params, AXIS_LIMITS[axis][0])
+
+    def set_axis_command(self, axis: str, raw: float, dt: float):
+        params = self.params
+        minimum_name, maximum_name = AXIS_LIMITS[axis]
+        minimum = getattr(params, minimum_name)
+        maximum = getattr(params, maximum_name)
+        target = clamp(raw, -maximum, maximum)
+        if abs(target) > 0.0 and abs(target) < minimum:
+            target = math.copysign(minimum, target)
+        key = CMD_KEY[axis]
+        previous = self.command[key]
+        step = params.acc_limit * dt
+        limited = clamp(target, previous - step, previous + step)
+        if abs(target) > 0.0 and abs(limited) < minimum:
+            limited = math.copysign(minimum, target)
+        self.reset_command()
+        self.command[key] = limited
+
+    def reset_command(self):
+        self.command['x'] = 0.0
+        self.command['y'] = 0.0
+        self.command['z'] = 0.0
+
+    def stop(self, reason: str) -> ControlOutput:
+        self.reset_command()
+        self.odom.deactivate()
+        self.state = SAFETY_STOP
+        self.reason = reason
+        self.stall_start = None
+        self.event = self.event or f'SAFETY_STOP reason={reason}'
+        return self.output()
+
+    @staticmethod
+    def axis_velocity(velocity: Tuple[float, float, float],
+                      axis: Optional[str]) -> float:
+        if axis is None:
+            return 0.0
+        return {'X': velocity[0], 'Y': velocity[1], 'Z': velocity[2]}[axis]
+
+    def telemetry(self) -> dict:
+        telemetry = {
+            'active_axis': self.active_axis,
+            'pending_phase': self.pending_phase,
+            'axis_switch_elapsed': (
+                round(self.last_now - self.switch_start, 3)
+                if self.state == AXIS_SWITCH else None),
+            'axis_switch_confirm': self.switch_confirm,
+            'axis_switch_trusted': self.switch_trusted,
+            'settle_corrections': self.settle_corrections,
+            'odom_active': self.odom.active,
+            'goal': {'x': self.odom.goal_x, 'y': self.odom.goal_y,
+                     'yaw': self.odom.goal_yaw},
+        }
+        if self.odom.active:
+            errors = self.odom.body_errors()
+            telemetry['errors'] = {'ex': errors.ex, 'ey': errors.ey,
+                                   'eyaw': errors.eyaw}
+        else:
+            telemetry['errors'] = None
+        return telemetry
+
+    def output(self) -> ControlOutput:
+        return ControlOutput(
+            vx=self.command['x'], vy=self.command['y'], wz=self.command['z'],
+            state=self.state, reason=self.reason, event=self.event,
+            telemetry=self.telemetry())

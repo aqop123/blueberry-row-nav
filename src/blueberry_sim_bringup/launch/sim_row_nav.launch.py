@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import List
 
 import yaml
 
@@ -21,8 +22,9 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
-from blueberry_row_perception.params import node_overrides
+from blueberry_row_nav.perception.params import node_overrides
 from blueberry_sim_bringup.prepare import (
     kill_stale_gazebo,
     patch_platform_service,
@@ -65,8 +67,12 @@ def prepare_simulation(context):
     optimize_world = (LaunchConfiguration('optimize_world')
                       .perform(context).strip().lower()
                       not in ('false', '0', 'no', 'off'))
+    static_plants = (LaunchConfiguration('static_plants')
+                     .perform(context).strip().lower()
+                     not in ('false', '0', 'no', 'off'))
     world_file, summary = prepare_world(
-        worlds_dir, world_name, optimize_world)
+        worlds_dir, world_name, optimize_world,
+        static_plants=static_plants)
 
     resource_paths = [get_package_share_directory('virtual_maize_field')]
     for prefix in os.environ.get('AMENT_PREFIX_PATH', '').split(':'):
@@ -145,9 +151,15 @@ def prepare_simulation(context):
             'use_sim_time': use_sim_time,
             'vel_noise_std': LaunchConfiguration('vel_noise_std'),
             'vel_delay_ms': LaunchConfiguration('vel_delay_ms'),
+            'vel_filter_window': LaunchConfiguration('vel_filter_window'),
+            'vel_clamp_linear': LaunchConfiguration('vel_clamp_linear'),
+            'vel_clamp_angular': LaunchConfiguration('vel_clamp_angular'),
             'odom_topic': f'/{robot_namespace}/platform/odom',
             'raw_scan_topic': f'/{robot_namespace}/sensors/lidar2d_0/scan',
-            'use_ground_truth': True,
+            'raw_scan1_topic': f'/{robot_namespace}/sensors/lidar2d_1/scan',
+            'scan0_topic': '/scan_0',
+            'scan1_topic': '/scan_1',
+            'use_ground_truth': LaunchConfiguration('use_ground_truth'),
             'truth_frame': f'{robot_namespace}/robot',
         }],
     )
@@ -161,25 +173,38 @@ def prepare_simulation(context):
             'config_file': str(share / 'config' / 'sim_gt_bridge.yaml'),
         }],
     )
+    fusion = Node(
+        package='laser_bridge',
+        executable='dual_lidar_fusion_node',
+        name='dual_lidar_fusion_node',
+        output='screen',
+        parameters=[
+            {'use_sim_time': use_sim_time},
+            str(share / 'config' / 'sim_fusion.yaml'),
+        ],
+    )
     navigation = Node(
         package='blueberry_row_nav',
         executable='row_navigation',
         name='row_navigation',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time},
-                    str(share / 'config' / 'sim_nav_params.yaml')],
+        parameters=[
+            {'use_sim_time': use_sim_time},
+            str(share / 'config' / 'sim_nav_params.yaml'),
+            {'has_rear_scan': ParameterValue(
+                LaunchConfiguration('has_rear_scan'), value_type=bool)},
+        ],
         remappings=[('/cmd_vel', f'/{robot_namespace}/cmd_vel')],
     )
     nav_section = yaml.safe_load(
         (share / 'config' / 'sim_nav_params.yaml').read_text()
     )['row_navigation']['ros__parameters']
     perception = Node(
-        package='blueberry_row_perception',
+        package='blueberry_row_nav',
         executable='row_perception',
         name='row_perception',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time,
-                     'perception_rate': 20.0},
+        parameters=[{'use_sim_time': use_sim_time},
                     node_overrides(nav_section)],
     )
     navigation_viz = Node(
@@ -205,6 +230,14 @@ def prepare_simulation(context):
         parameters=[{
             'use_sim_time': use_sim_time,
             'source_namespace': f'/{robot_namespace}',
+            # The relay makes the namespaced laser TF visible on /tf_static
+            # and mirrors it onto laser_0_link / laser_1_link, which the
+            # dual-lidar fusion node needs.
+            'laser_source_frames': ['lidar2d_0_laser', 'lidar2d_1_laser'],
+            'laser_alias_frames': ['laser_0_link', 'laser_1_link'],
+            'laser_alias_offsets': ParameterValue(
+                LaunchConfiguration('laser_alias_offsets'),
+                value_type=List[float]),
             # Simulation-only: publish odom -> base_link from the ground
             # truth pose so RViz (fixed frame odom) and tf2 see a connected
             # world tree.  The controller never uses this pose.
@@ -238,6 +271,7 @@ def prepare_simulation(context):
         LogInfo(msg=[
             'Cheap world: heightmap removed=',
             str(summary['heightmap_removed']),
+            ', dynamic plants=', str(summary['dynamic_plants']),
             ', static plants=', str(summary['static_plants']),
             ', shadows/clouds/GUI extras disabled']),
         LogInfo(msg=['Chassis: Ignition native VelocityControl '
@@ -246,6 +280,7 @@ def prepare_simulation(context):
         spawn_robot,
         bridge,
         ground_truth_bridge,
+        fusion,
         navigation,
         perception,
         navigation_viz,
@@ -267,7 +302,12 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'optimize_world', default_value='true',
             description='Strip expensive heightmap, shadows, clouds and GUI '
-                        'extras; keep plants but make them static.'),
+                        'extras while keeping every plant.'),
+        DeclareLaunchArgument(
+            'static_plants', default_value='false',
+            description='Keep plants as static bodies instead of dynamic ones. '
+                        'Dynamic is the default so the robot can push through '
+                        'them; static saves physics time.'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument(
             'robot_config', default_value='clearpath_dingo_do100.yaml',
@@ -284,7 +324,18 @@ def generate_launch_description():
         DeclareLaunchArgument('spawn_z', default_value='0.12'),
         DeclareLaunchArgument('spawn_yaw', default_value='1.5707963267948966'),
         DeclareLaunchArgument('vel_noise_std', default_value='0.005'),
-        DeclareLaunchArgument('vel_delay_ms', default_value='40.0'),
+        DeclareLaunchArgument('vel_delay_ms', default_value='20.0'),
+        DeclareLaunchArgument('use_ground_truth', default_value='true'),
+        DeclareLaunchArgument('has_rear_scan', default_value='true',
+                              description='Whether the goal precheck may use '
+                                          'rear clearance for reverse goals.'),
+        DeclareLaunchArgument('vel_filter_window', default_value='3'),
+        DeclareLaunchArgument('vel_clamp_linear', default_value='0.7'),
+        DeclareLaunchArgument('vel_clamp_angular', default_value='0.7'),
+        DeclareLaunchArgument(
+            'laser_alias_offsets', default_value='[0.0, 0.0, 0.0, 0.0]',
+            description='Planar (x,y) offsets per laser alias TF: '
+                        '[lidar0_x, lidar0_y, lidar1_x, lidar1_y].'),
         DeclareLaunchArgument(
             'kill_stale', default_value='true',
             description='Terminate leftover Gazebo launches before starting. '

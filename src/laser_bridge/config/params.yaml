@@ -1,0 +1,16 @@
+laser_bridge_node:   # 必须与 launch 中 Node(name=...) 一致, 否则 YAML 参数不会被加载
+  ros__parameters:
+    robot_ip: "192.168.1.3"        # 底盘控制器状态端口 IP
+    robot_port: 19204                 # 仙工状态查询端口 (API 1009)
+    publish_rate_hz: 20.0             # 采集轮询频率 (Hz)
+    target_laser_idx: 0               # 输出到主 scan 话题的雷达索引编号 (0, 1 或 2)
+    main_topic_name: "scan"           # 主发布话题名
+    frame_id_template: "laser_{idx}_link"   # 每路雷达独立坐标系, {idx} 替换为通道号 -> laser_0_link / laser_1_link
+    min_range: 0.05                   # 有效距离截断下限 (m)
+    max_range: 5.00                   # 有效距离截断上限 (m)
+    publish_per_laser: true           # 发布 scan_<idx> 分通道，scan_0/scan_1 供融合节点订阅；改后需重启
+    connect_timeout_ms: 200           # 非阻塞 connect 拨号超时 (ms)
+    send_timeout_ms: 500              # 单次发送超时 (ms)
+    recv_timeout_ms: 500              # 单次接收空闲超时 (ms)
+    frame_timeout_ms: 1000            # 单帧完整接收上限 (ms)
+    reconnect_delay_ms: 500           # 断线后的重连退避 (ms)

@@ -1,0 +1,26 @@
+{
+  "case": "TC-33",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "first_leg_moved=True, resend_accepted=True",
+    "error=0.0188 m (ex=0.0123, ey=-0.0141)",
+    "axes=['x', 'y'], violations=0"
+  ],
+  "elapsed_s": 11.308,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.31414696386235436,
+    -6.884999999999882,
+    1.5707963267949026
+  ],
+  "axes": [
+    "x",
+    "y"
+  ],
+  "axis_violations": 0
+}

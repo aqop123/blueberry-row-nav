@@ -1,0 +1,24 @@
+{
+  "case": "TC-28",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "fault=drop_cloud, reason=GOAL_REACHED",
+    "error=0.0674 m (ex=0.0674, ey=0.0000)"
+  ],
+  "elapsed_s": 14.904,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.2554223848421148e-13,
+    -5.432617075620956,
+    1.5707963267948852
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

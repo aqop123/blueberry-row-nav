@@ -1,9 +1,11 @@
 """Cheap-world post-processing for the Gazebo row simulation.
 
 The generated world is visually nice but expensive to render: a textured
-heightmap with normal maps, animated clouds, shadow maps and a few hundred
-dynamic plant bodies.  This module strips the parts that are not needed for
-row navigation while keeping every plant model and the flat ground collision.
+heightmap with normal maps, animated clouds and shadow maps.  This module
+strips the parts that are not needed for row navigation while keeping every
+plant model and the flat ground collision.  Plants are dynamic by default so
+the robot can push through them; callers may explicitly keep them static to
+save physics time.
 
 The transformation is intentionally done on the world file at launch time so
 it also applies to newly generated worlds and to the obstacle variant.
@@ -13,8 +15,9 @@ from __future__ import annotations
 
 import xml.etree.ElementTree as ET
 
-# Models that are decorative plants.  They stay in the world, but making them
-# static removes hundreds of rigid bodies from the physics update.
+# Models that are decorative plants.  They stay in the world and are dynamic
+# by default; making them static removes hundreds of rigid bodies from the
+# physics update when that trade-off is desired.
 PLANT_PREFIXES = ('maize_', 'nettle_', 'unknown_weed_')
 
 GROUND_MODEL = 'blueberry_flat_ground'
@@ -106,36 +109,45 @@ def _replace_heightmap(world: ET.Element) -> bool:
     return True
 
 
-def _make_plants_static(world: ET.Element) -> int:
+def _set_plants_static(world: ET.Element, static: bool) -> int:
     count = 0
+    value = 'true' if static else 'false'
     for include in world.findall('include'):
         name = include.findtext('name') or ''
         if not name.startswith(PLANT_PREFIXES):
             continue
-        _ensure(include, 'static', 'true')
+        _ensure(include, 'static', value)
         count += 1
     return count
 
 
-def optimize_world(root: ET.Element) -> dict[str, int | bool]:
+def optimize_world(root: ET.Element,
+                   static_plants: bool = False) -> dict[str, int | bool]:
     """Apply all cheap-world tweaks in place and return a short summary."""
     world = root.find('world') if root.tag != 'world' else root
     if world is None:
-        return {'heightmap_removed': False, 'static_plants': 0}
+        return {
+            'heightmap_removed': False,
+            'static_plants': 0,
+            'dynamic_plants': 0,
+        }
     _remove_shadows(world)
     _remove_clouds(world)
     _trim_gui(world)
     heightmap_removed = _replace_heightmap(world)
-    static_plants = _make_plants_static(world)
+    plant_count = _set_plants_static(world, static_plants)
     return {
         'heightmap_removed': heightmap_removed,
-        'static_plants': static_plants,
+        'static_plants': plant_count if static_plants else 0,
+        'dynamic_plants': 0 if static_plants else plant_count,
     }
 
 
-def optimize_world_text(world_text: str) -> tuple[str, dict[str, int | bool]]:
+def optimize_world_text(world_text: str,
+                        static_plants: bool = False
+                        ) -> tuple[str, dict[str, int | bool]]:
     """Parse, optimize and re-serialize an SDF world document."""
     root = ET.fromstring(world_text)
-    summary = optimize_world(root)
+    summary = optimize_world(root, static_plants=static_plants)
     ET.indent(root, space='  ')
     return (ET.tostring(root, encoding='unicode', xml_declaration=True), summary)

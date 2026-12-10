@@ -1,0 +1,21 @@
+{
+  "case": "TC-10",
+  "passed": true,
+  "reason": "INVALID_FRAME",
+  "notes": [
+    "expect=INVALID_FRAME, got=INVALID_FRAME"
+  ],
+  "elapsed_s": 0.391,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

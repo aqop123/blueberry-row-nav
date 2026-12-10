@@ -1,0 +1,113 @@
+{
+  "runs": [
+    {
+      "label": "dist_1.0m",
+      "goal_x": 1.0,
+      "error_m": 0.0396,
+      "ex_m": 0.0395,
+      "ey_m": -0.0017,
+      "elapsed_s": 15.585,
+      "passed": true
+    },
+    {
+      "label": "dist_2.0m",
+      "goal_x": 2.0,
+      "error_m": 0.0552,
+      "ex_m": 0.0552,
+      "ey_m": -0.0003,
+      "elapsed_s": 22.245,
+      "passed": false
+    },
+    {
+      "label": "dist_3.0m",
+      "goal_x": 3.0,
+      "error_m": 0.0673,
+      "ex_m": 0.0673,
+      "ey_m": 0.0004,
+      "elapsed_s": 28.25,
+      "passed": false
+    },
+    {
+      "label": "dist_5.0m",
+      "goal_x": 5.0,
+      "error_m": 0.0866,
+      "ex_m": 0.0857,
+      "ey_m": 0.0128,
+      "elapsed_s": 42.976,
+      "passed": false
+    },
+    {
+      "label": "repeat_1",
+      "goal_x": 3.0,
+      "error_m": 0.056,
+      "ex_m": 0.0559,
+      "ey_m": 0.0039,
+      "elapsed_s": 28.517,
+      "passed": false
+    },
+    {
+      "label": "repeat_2",
+      "goal_x": 3.0,
+      "error_m": 0.2352,
+      "ex_m": 0.2352,
+      "ey_m": -0.0053,
+      "elapsed_s": 32.0,
+      "passed": false
+    },
+    {
+      "label": "repeat_3",
+      "goal_x": 3.0,
+      "error_m": 0.0891,
+      "ex_m": 0.0891,
+      "ey_m": -0.0002,
+      "elapsed_s": 31.34,
+      "passed": false
+    }
+  ],
+  "by_distance": [
+    {
+      "goal_x": 1.0,
+      "runs": 1,
+      "mean_error_m": 0.0396,
+      "std_error_m": 0.0,
+      "min_error_m": 0.0396,
+      "max_error_m": 0.0396,
+      "mean_ex_m": 0.0395,
+      "passed": 1,
+      "goal_x_margin_m": 0.05
+    },
+    {
+      "goal_x": 2.0,
+      "runs": 1,
+      "mean_error_m": 0.0552,
+      "std_error_m": 0.0,
+      "min_error_m": 0.0552,
+      "max_error_m": 0.0552,
+      "mean_ex_m": 0.0552,
+      "passed": 0,
+      "goal_x_margin_m": 0.05
+    },
+    {
+      "goal_x": 3.0,
+      "runs": 4,
+      "mean_error_m": 0.1119,
+      "std_error_m": 0.07217461465085906,
+      "min_error_m": 0.056,
+      "max_error_m": 0.2352,
+      "mean_ex_m": 0.111875,
+      "passed": 0,
+      "goal_x_margin_m": 0.05
+    },
+    {
+      "goal_x": 5.0,
+      "runs": 1,
+      "mean_error_m": 0.0866,
+      "std_error_m": 0.0,
+      "min_error_m": 0.0866,
+      "max_error_m": 0.0866,
+      "mean_ex_m": 0.0857,
+      "passed": 0,
+      "goal_x_margin_m": 0.05
+    }
+  ]
+}

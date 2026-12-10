@@ -19,6 +19,7 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>blueberry_row_nav</exec_depend>
+  <exec_depend>laser_bridge</exec_depend>
   <exec_depend>virtual_maize_field</exec_depend>
   <exec_depend>clearpath_config</exec_depend>
   <exec_depend>clearpath_generator_common</exec_depend>

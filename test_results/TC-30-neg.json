@@ -1,0 +1,24 @@
+{
+  "case": "TC-08",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "yaw_error=-0.0200 rad, displacement=0.0000 m",
+    "axes=['z'], violations=0"
+  ],
+  "elapsed_s": 22.826,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -4.535115667012087e-17,
+    -7.0,
+    -1.4492070878075571
+  ],
+  "axes": [
+    "z"
+  ],
+  "axis_violations": 0
+}

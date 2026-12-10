@@ -1,0 +1,23 @@
+{
+  "case": "TC-22L",
+  "passed": true,
+  "reason": "SIDE_CLEARANCE_LEFT",
+  "notes": [
+    "expect=SIDE_CLEARANCE_LEFT, got=SIDE_CLEARANCE_LEFT, displacement=0.0174 m"
+  ],
+  "elapsed_s": 2.068,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -0.023999999999999997,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [
+    "y"
+  ],
+  "axis_violations": 0
+}

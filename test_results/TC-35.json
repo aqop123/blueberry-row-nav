@@ -1,0 +1,23 @@
+{
+  "case": "TC-35",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "error=0.0042 m, min_clearance=0.5445 m"
+  ],
+  "elapsed_s": 7.52,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -0.304179847896097,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [
+    "y"
+  ],
+  "axis_violations": 0
+}

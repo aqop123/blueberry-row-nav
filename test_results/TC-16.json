@@ -1,0 +1,21 @@
+{
+  "case": "TC-10",
+  "passed": true,
+  "reason": "REAR_BLOCKED",
+  "notes": [
+    "expect=REAR_BLOCKED, got=REAR_BLOCKED"
+  ],
+  "elapsed_s": 0.355,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

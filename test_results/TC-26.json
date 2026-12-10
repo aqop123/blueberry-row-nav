@@ -1,0 +1,23 @@
+{
+  "case": "TC-26",
+  "passed": true,
+  "reason": "CONF_STOP",
+  "notes": [
+    "fault=force_conf_stop, expect=CONF_STOP, got=CONF_STOP"
+  ],
+  "elapsed_s": 3.416,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.139898875157323e-13,
+    -6.823000000000994,
+    1.5707963267948943
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

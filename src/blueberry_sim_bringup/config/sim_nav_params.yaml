@@ -1,67 +1,96 @@
 row_navigation:
   ros__parameters:
+    # ============================================================
+    # 导航主节点：输入话题、单 scan 兼容外参、控制周期
+    # 主链路使用融合点云；laser_*_offset 仅用于旧 /scan 兼容路径。
+    # ============================================================
     feedback_vel_topic: "/feedback_vel"
+    feedback_vel_stamped_topic: "/feedback_vel_stamped"
+    reference_scan_topic: "/scan"
+    fused_cloud_topic: "/lidar/points_fused"
+    cloud_timeout: 0.30      # 融合点云超时后允许单 scan 兼容路径接管（秒）
+    observation_timeout: 0.30 # 感知观测停止更新时的运行看门狗（秒）
     laser_x_offset: 0.24
     laser_y_offset: 0.0
     laser_yaw_offset: 0.0
     control_rate: 10.0
+    # 感知定时器频率上限（Hz）；无新点云时不会重复计算/发布。
+    perception_rate: 20.0
 
+    # ============================================================
+    # 感知参数：垄宽预期、ROI、左右垄线 RANSAC 拟合、置信度与包络裕量
+    # ============================================================
     row_width: 1.70
     roi_x_min: 0.05
     roi_x_max: 4.00
     roi_y_margin: 0.50
-    lr_split_deadzone: 0.05
-    max_line_angle_deg: 35.0
-    ransac_iters: 40
-    ransac_dist_thresh: 0.08
-    ransac_min_inliers: 8
-    max_fit_rmse: 0.08
-    parallel_angle_tol_deg: 12.0
-    ema_alpha: 0.35
-    single_side_conf_penalty: 0.70
-    corridor_y_margin: 0.05
-    sweep_x_margin: 0.05
+    lr_split_deadzone: 0.05  # 左右分割死区 ROI 内 y > 0.05 的点算左垄，y < -0.05 的点算右垄，中间 ±5 cm 的点直接丢弃
+    max_line_angle_deg: 45.0 # RANSAC 候选直线的方向限制。
+                             # 直线方向必须落在“最近的水平轴或垂直轴”±45° 以内，用来滤掉斜穿垄沟的横枝、杂散结构。
+    ransac_iters: 40         # 直线拟合 RANSAC 迭代次数
+    ransac_dist_thresh: 0.08 # 直线拟合 RANSAC 距离阈值。点到候选直线的垂直距离 ≤ 8 cm 才算内点
+    ransac_min_inliers: 8    # 一条线至少要有 8 个内点才算“拟合成功”。点太少时线不可信
+    max_fit_rmse: 0.08       # 内点做最小二乘精拟合后的均方根误差上限。RMSE > 8 cm 说明点太散，该线判为无效
+    parallel_angle_tol_deg: 12.0 # 两条直线夹角 ±12° 内认为平行，否则认为不平行
+    ema_alpha: 0.35             # 平行度 EMA 滤波系数（调大更灵敏但更抖，调小更平滑但滞后）
+    single_side_conf_penalty: 0.70 # 只看到单侧垄线时，置信度乘以 0.70 作为惩罚，让系统更容易降速或停车
+    corridor_y_margin: 0.05  # 前后障碍检测走廊的横向余量。走廊半宽 = robot_half_width + 0.05，只有落在这个宽度内的点才算“正前方/正后方障碍”
+    sweep_x_margin: 0.05     # 左右侧向净空检测的纵向范围余量。检测 x 范围 = ±(robot_half_length + 0.05)，用于判断横移时侧面是否有东西。
 
+    # ============================================================
+    # 安全与受目标约束的预检参数：车体尺寸、运行减速/停车阈值、
+    # 目标一次性上限、目标前/后/横移扫掠安全距离与传感器新鲜度。
+    # ============================================================
     width_min: 1.30
     width_max: 2.10
-    conf_slow_thresh: 0.55
-    conf_stop_thresh: 0.30
-    degraded_speed_scale: 0.50
-    robot_half_width: 0.26
-    robot_half_length: 0.35
-    rotation_safety_margin: 0.08
-    side_stop_dist: 0.12
-    front_stop_dist: 0.55
-    front_slow_dist: 1.30
-    rear_stop_dist: 0.55
+    conf_slow_thresh: 0.55 # 置信度低于 0.55 → CONF_SLOW，进入降级模式，速度按 degraded_speed_scale 缩放
+    conf_stop_thresh: 0.30 # 置信度低于 0.30 → CONF_STOP，进入停车模式
+    degraded_speed_scale: 0.50  # 降级时控制量乘以 0.5。注意它是乘在 PID 原始输出上、再经过最小速度限幅，所以最终速度仍受 vx_min/vy_min/wz_min 约束
+    robot_half_width: 0.26  # 车体半宽
+    robot_half_length: 0.35 # 车体半长
+    rotation_safety_margin: 0.08 # 原地旋转安全圆半径的附加余量：rot_radius = hypot(half_length, half_width) + 0.08。最近的障碍点距离小于该半径就禁止旋转
+    side_stop_dist: 0.02    # 横移 SHIFT_Y 时，运动一侧的净空小于 12 cm 就触发侧向安全停车。
+    front_stop_dist: 0.10   # 前进 SHIFT_X 时，净空小于 30 cm 就触发前方安全停车。
+    front_slow_dist: 1.30   # 前进时，前方净空 ≥ 1.30 m 用全速；在 0.55～1.30 m 之间按线性比例减速。
+    rear_stop_dist: 0.30    # 
     rear_slow_dist: 1.30
-    has_rear_scan: true
-    max_goal_x: 15.0
-    max_goal_y: 0.50
+    max_goal_x: 15.0        # 单次目标允许的最大前后位移。abs(dx) > 15 直接拒绝（GOAL_LIMIT_EXCEEDED）。注意这是单条目标上限，不是整垄总行程。
+    max_goal_y: 1.50
     goal_scan_timeout: 0.30
     goal_vel_timeout: 0.25
-    goal_front_stop_dist: 0.2
-    goal_rear_stop_dist: 0.3
-    goal_side_stop_dist: 0.12
+    goal_front_stop_dist: 0.02 # 目标检查中：①前方包络净空 ≤ 0.02 m 判 FRONT_BLOCKED；
+                               # ②前向扫掠走廊的末端额外加 0.02 m 余量，检查目标路径上是否有点。
+    goal_rear_stop_dist: 0.02
+    goal_side_stop_dist: 0.10
+    goal_corridor_x_max: 4.00  # 目标预检前向最远检查距离（独立于感知 roi_x_max）。仅影响下发目标时的前向走廊检查，不改变点云 ROI 与拟合。
 
+    # ============================================================
+    # 运动控制参数：X/Y/偏航轴速度上下限、加速度限制、PID 增益、
+    # 临时 odometry 滑移系数、速度死区与到位容差。
+    # ============================================================
     vx_max: 0.45
     vy_max: 0.25
     wz_max: 0.45
-    vx_min: 0.08
-    vy_min: 0.06
+    vx_min: 0.03
+    vy_min: 0.03
     wz_min: 0.08
-    acc_limit: 0.50
+    acc_limit: 0.50 # 指令变化率限制：每个控制周期最多变化 0.50 * dt。对线速度相当于 0.5 m/s²，对偏航相当于 0.5 rad/s²。
     kp_yaw: 1.50
     kd_yaw: 0.25
     kp_x: 1.00
     kp_y: 1.20
-    k_slip_x: 1.00
+    k_slip_x: 1.00 # temp_odom 的“打滑/比例修正系数”。反馈速度乘上这些系数后再积分。
+                   # 1.0 表示完全相信反馈速度；若实际里程总偏小可略调大，偏大则调小。
     k_slip_y: 1.00
     k_slip_yaw: 1.00
     vel_deadband: 0.01
     x_tol: 0.02
     y_tol: 0.015
     yaw_tol: 0.025
+    # ============================================================
+    # 状态机时序与看门狗：重新对齐条件、单轴切换确认、传感器超时、
+    # 堵转检测阈值。
+    # ============================================================
     realign_yaw_thresh: 0.055
     realign_min_remaining: 0.25
     axis_switch_move_thresh: 0.02
@@ -75,11 +104,15 @@ row_navigation:
 
 row_navigation_viz:
   ros__parameters:
+    # ============================================================
+    # RViz 专用可视化节点：订阅观测与导航状态、设置显示坐标系、
+    # 可选每目标重锚的 temp_odom，以及 Marker 发布频率。
+    # 注意：temp_odom 仅用于显示，不参与导航控制。
+    # ============================================================
     observation_topic: "/row/observation"
     state_topic: "/navigation/state"
     base_frame: "base_link"
     odom_frame: "odom"
-    # Visualization only: a new frame anchored at base_link each time a goal
-    # is accepted.  RViz Fixed Frame can use this to see per-command motion.
+    # 新目标被接受时重新锚定一次；RViz Fixed Frame 可用它观察单次目标运动。
     temp_odom_frame: "temp_odom"
     publish_rate: 20.0

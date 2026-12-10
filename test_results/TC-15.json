@@ -1,0 +1,22 @@
+{
+  "case": "TC-15",
+  "passed": true,
+  "reason": "INVALID_NUMBER",
+  "notes": [
+    "expect=INVALID_NUMBER, got=INVALID_NUMBER",
+    "displacement=0.0000 m"
+  ],
+  "elapsed_s": 0.613,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

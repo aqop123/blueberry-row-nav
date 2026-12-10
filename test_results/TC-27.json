@@ -1,0 +1,23 @@
+{
+  "case": "TC-27",
+  "passed": true,
+  "reason": "WIDTH_ABNORMAL",
+  "notes": [
+    "fault=force_width_abnormal, expect=WIDTH_ABNORMAL, got=WIDTH_ABNORMAL"
+  ],
+  "elapsed_s": 3.686,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.3243845503600187e-13,
+    -6.815000000001175,
+    1.5707963267948926
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

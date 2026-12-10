@@ -1,0 +1,27 @@
+{
+  "case": "TC-09",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "error=0.0450 m (ex=0.0449, ey=-0.0028)",
+    "yaw_error=-0.0124 rad",
+    "axes=['x', 'y', 'z'], violations=0"
+  ],
+  "elapsed_s": 35.616,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -0.19717574550467817,
+    -4.955076672454373,
+    3.1284236814608435
+  ],
+  "axes": [
+    "x",
+    "y",
+    "z"
+  ],
+  "axis_violations": 0
+}

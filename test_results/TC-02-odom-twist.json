@@ -1,0 +1,21 @@
+{
+  "case": "TC-02",
+  "passed": false,
+  "reason": "WAITING_SENSORS",
+  "notes": [
+    "error=3.0037 m (ex=-3.0000, ey=-0.1500)"
+  ],
+  "elapsed_s": 73.827,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -2.8239147404568012e-18,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

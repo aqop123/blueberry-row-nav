@@ -21,6 +21,10 @@ from tf2_ros import (
 )
 from visualization_msgs.msg import Marker
 
+CENTER_COLOR = ColorRGBA(r=0.1, g=0.9, b=0.2, a=1.0)
+LEFT_COLOR = ColorRGBA(r=0.9, g=0.3, b=0.2, a=1.0)
+RIGHT_COLOR = ColorRGBA(r=0.2, g=0.4, b=0.9, a=1.0)
+
 
 class RowVisualizationNode(Node):
     def __init__(self):
@@ -57,8 +61,15 @@ class RowVisualizationNode(Node):
 
         self.goal_seq = None
         self.temp_odom_anchor = None
-        self.temp_odom_dirty = bool(self.temp_odom_frame)
+        # Wait for the first navigation state before anchoring.  Anchoring at
+        # startup and again on goal_seq=None -> 0 makes the frame jump twice.
+        self.temp_odom_dirty = False
         self.temp_odom_warn_time = 0.0
+        # Marker publishing is driven by the timer so a fast observation
+        # publisher cannot force marker allocation at an unbounded rate.
+        self.latest_observation = None
+        self.observation_seq = 0
+        self.published_seq = 0
         if self.temp_odom_frame:
             self.tf_buffer = Buffer()
             self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -75,7 +86,9 @@ class RowVisualizationNode(Node):
     def on_state(self, msg):
         try:
             data = json.loads(msg.data)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, TypeError):
+            return
+        if not isinstance(data, dict):
             return
         goal_seq = data.get('goal_seq')
         if goal_seq is not None and goal_seq != self.goal_seq:
@@ -85,25 +98,46 @@ class RowVisualizationNode(Node):
     def on_observation(self, msg):
         try:
             data = json.loads(msg.data)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, TypeError):
             return
-        roi_x_min = float(data.get('roi_x_min', 0.0))
-        roi_x_max = float(data.get('roi_x_max', 0.0))
+        if not isinstance(data, dict):
+            return
+        # Only keep the newest payload; the timer renders at publish_rate.
+        self.latest_observation = data
+        self.observation_seq += 1
+
+    @staticmethod
+    def _number(data, key, default=0.0):
+        """Read an optional numeric JSON field without trusting its type."""
+        value = data.get(key, default)
+        if value is None:
+            return default
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
+    def publish_observation(self, data):
+        roi_x_min = self._number(data, 'roi_x_min')
+        roi_x_max = self._number(data, 'roi_x_max')
+        roi_y_min = self._number(data, 'roi_y_min', -3.0)
+        roi_y_max = self._number(data, 'roi_y_max', 3.0)
         self.publish_line_marker(
             self.centerline_pub, 'row', 0, data, 'center', roi_x_min,
-            roi_x_max, ColorRGBA(r=0.1, g=0.9, b=0.2, a=1.0),
-            bool(data.get('centerline_valid')))
+            roi_x_max, roi_y_min, roi_y_max,
+            CENTER_COLOR, bool(data.get('centerline_valid')))
         self.publish_line_marker(
             self.left_boundary_pub, 'row', 1, data, 'left', roi_x_min,
-            roi_x_max, ColorRGBA(r=0.9, g=0.3, b=0.2, a=1.0),
-            bool(data.get('left_valid')))
+            roi_x_max, roi_y_min, roi_y_max,
+            LEFT_COLOR, bool(data.get('left_valid')))
         self.publish_line_marker(
             self.right_boundary_pub, 'row', 2, data, 'right', roi_x_min,
-            roi_x_max, ColorRGBA(r=0.2, g=0.4, b=0.9, a=1.0),
-            bool(data.get('right_valid')))
+            roi_x_max, roi_y_min, roi_y_max,
+            RIGHT_COLOR, bool(data.get('right_valid')))
 
     def publish_line_marker(self, publisher, name, marker_id, data, prefix,
-                            roi_x_min, roi_x_max, color, visible):
+                            roi_x_min, roi_x_max, roi_y_min, roi_y_max,
+                            color, visible):
         marker = Marker()
         marker.header.frame_id = self.base_frame
         marker.header.stamp = self.get_clock().now().to_msg()
@@ -114,10 +148,26 @@ class RowVisualizationNode(Node):
         marker.scale.x = 0.02
         marker.color = color
         if visible:
-            k = float(data.get(f'{prefix}_k', 0.0))
-            b = float(data.get(f'{prefix}_b', 0.0))
-            for x in (roi_x_min, roi_x_max):
-                marker.points.append(Point(x=x, y=k * x + b, z=0.0))
+            nx_key = f'{prefix}_nx'
+            if all(key in data for key in (
+                    nx_key, f'{prefix}_ny', f'{prefix}_rho')):
+                nx = self._number(data, nx_key)
+                ny = self._number(data, f'{prefix}_ny')
+                rho = self._number(data, f'{prefix}_rho')
+                if abs(nx) >= abs(ny) and abs(nx) > 1e-9:
+                    for y in (roi_y_min, roi_y_max):
+                        marker.points.append(
+                            Point(x=(rho - ny * y) / nx, y=y, z=0.0))
+                elif abs(ny) > 1e-9:
+                    for x in (roi_x_min, roi_x_max):
+                        marker.points.append(
+                            Point(x=x, y=(rho - nx * x) / ny, z=0.0))
+            else:
+                # Legacy payloads only carry slope/intercept.
+                k = self._number(data, f'{prefix}_k')
+                b = self._number(data, f'{prefix}_b')
+                for x in (roi_x_min, roi_x_max):
+                    marker.points.append(Point(x=x, y=k * x + b, z=0.0))
         publisher.publish(marker)
 
     def anchor_temp_odom(self):
@@ -149,8 +199,13 @@ class RowVisualizationNode(Node):
         self.tf_broadcaster.sendTransform(msg)
 
     def tick(self):
-        if self.temp_odom_frame and (
-                self.temp_odom_dirty or self.temp_odom_anchor is None):
+        if (self.latest_observation is not None
+                and self.observation_seq != self.published_seq):
+            self.published_seq = self.observation_seq
+            self.publish_observation(self.latest_observation)
+        # Only a new accepted goal may move the anchor.  Re-anchoring merely
+        # because no anchor exists yet causes a second jump at startup.
+        if self.temp_odom_frame and self.temp_odom_dirty:
             self.anchor_temp_odom()
         self.broadcast_temp_odom()
 

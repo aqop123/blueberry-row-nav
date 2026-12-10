@@ -17,11 +17,14 @@ setup(
     zip_safe=True,
     maintainer='developer',
     maintainer_email='developer@example.com',
-    description='Orchestration node for blueberry row navigation packages.',
+    description=(
+        'Perception, precheck, temp_odom, control and orchestration '
+        'for blueberry row navigation.'),
     license='MIT',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'row_perception = blueberry_row_nav.perception.perception_node:main',
             'row_navigation = blueberry_row_nav.navigation_node:main',
             'row_navigation_viz = blueberry_row_nav.visualization_node:main',
         ],

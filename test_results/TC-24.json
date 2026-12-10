@@ -1,0 +1,23 @@
+{
+  "case": "TC-24",
+  "passed": true,
+  "reason": "PERCEPTION_UNAVAILABLE",
+  "notes": [
+    "fault=drop_perception, reason=PERCEPTION_UNAVAILABLE"
+  ],
+  "elapsed_s": 4.094,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.8193884294369686e-13,
+    -6.727000000001644,
+    1.5707963267948908
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}

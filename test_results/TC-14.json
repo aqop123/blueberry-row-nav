@@ -1,0 +1,21 @@
+{
+  "case": "TC-10",
+  "passed": true,
+  "reason": "GOAL_LIMIT_EXCEEDED",
+  "notes": [
+    "expect=GOAL_LIMIT_EXCEEDED, got=GOAL_LIMIT_EXCEEDED"
+  ],
+  "elapsed_s": 0.361,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "axes": [],
+  "axis_violations": 0
+}

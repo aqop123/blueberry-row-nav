@@ -1,0 +1,23 @@
+{
+  "case": "TC-06",
+  "passed": true,
+  "reason": "VEL_TIMEOUT",
+  "notes": [
+    "fault=drop_feedback, injected=True, state=SAFETY_STOP, reason=VEL_TIMEOUT"
+  ],
+  "elapsed_s": 4.038,
+  "start": [
+    0.0,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -1.7819208209177904e-13,
+    -6.727000000001612,
+    1.5707963267948906
+  ],
+  "axes": [
+    "x"
+  ],
+  "axis_violations": 0
+}
