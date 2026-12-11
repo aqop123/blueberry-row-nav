@@ -3,16 +3,16 @@
   "passed": true,
   "reason": "SIDE_CLEARANCE_LEFT",
   "notes": [
-    "expect=SIDE_CLEARANCE_LEFT, got=SIDE_CLEARANCE_LEFT, displacement=0.0174 m"
+    "expect=SIDE_CLEARANCE_LEFT, got=SIDE_CLEARANCE_LEFT, displacement=0.0108 m"
   ],
-  "elapsed_s": 2.068,
+  "elapsed_s": 2.359,
   "start": [
     0.0,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    -0.023999999999999997,
+    -0.011999999999999999,
     -7.0,
     1.5707963267948963
   ],

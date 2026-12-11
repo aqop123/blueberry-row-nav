@@ -6,14 +6,14 @@
     "expect=ROTATION_LEFT_WALL_BLOCKED, got=ROTATION_LEFT_WALL_BLOCKED",
     "fault=force_left_wall, injected=True"
   ],
-  "elapsed_s": 0.611,
+  "elapsed_s": 0.463,
   "start": [
-    0.0,
+    -7.794920336098444e-20,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    0.0,
+    -1.171611915150096e-19,
     -7.0,
     1.5707963267948963
   ],

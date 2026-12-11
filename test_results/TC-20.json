@@ -6,7 +6,7 @@
     "expect=ROTATION_RIGHT_WALL_BLOCKED, got=ROTATION_RIGHT_WALL_BLOCKED",
     "fault=force_right_wall, injected=True"
   ],
-  "elapsed_s": 0.487,
+  "elapsed_s": 0.396,
   "start": [
     0.0,
     -7.0,

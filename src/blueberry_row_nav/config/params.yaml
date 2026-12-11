@@ -73,6 +73,13 @@ row_navigation:
     kd_yaw: 0.25
     kp_x: 1.00
     kp_y: 1.20
+    # SHIFT_Y LiDAR 横向反馈（方案 A：goal.y 保持相对 t0 的位移语义）。
+    # e_fused = e_odom + clamp(K_C*(e_lidar - e_odom), ±L_C)，
+    # e_lidar = d_C - d_C(t0) + goal_y。K_C=0 等价纯里程计。
+    # 验证阶段 1.0 已通过；现为阶段 2 最终融合值（0.3~0.5 区间内取 0.4）。
+    y_lidar_weight: 0.4
+    y_lidar_correction_limit: 0.10
+    y_lidar_divergence_limit: 0.30
     k_slip_x: 1.00
     k_slip_y: 1.00
     k_slip_yaw: 1.00

@@ -90,6 +90,22 @@ def test_stop_truth_is_latched_when_zero_command_is_issued():
     assert runner.stop_truth == (1.03, 0.0, 0.0)
 
 
+def test_stop_truth_refreshes_on_later_zero_command_after_correction():
+    runner = stop_tracking_runner()
+    runner.on_state(state_message(
+        state='SETTLING', stop_command_pending=False,
+        cmd={'vx': 0.0, 'vy': 0.0, 'wz': 0.0}))
+    assert runner.stop_truth == (1.0, 0.0, 0.0)
+
+    # A SETTLING correction moved the robot; the final zero command is the
+    # only one that should define the coast-distance reference.
+    runner.truth = (1.25, 0.0, 0.0)
+    runner.on_state(state_message(
+        state='SETTLING', stop_command_pending=False,
+        cmd={'vx': 0.0, 'vy': 0.0, 'wz': 0.0}))
+    assert runner.stop_truth == (1.25, 0.0, 0.0)
+
+
 def test_stop_report_uses_truth_and_telemetry():
     runner = stop_tracking_runner()
     runner.stop_state_seen = True

@@ -5,7 +5,7 @@
   "notes": [
     "fault=force_goal_scan_stale, expect=SENSOR_TIMEOUT, got=SENSOR_TIMEOUT"
   ],
-  "elapsed_s": 0.348,
+  "elapsed_s": 0.209,
   "start": [
     0.0,
     -7.0,

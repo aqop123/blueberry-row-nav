@@ -92,6 +92,9 @@ CASE_SPECS=(
   "TC-30-neg|TC-08|blueberry_rows.world|0.0|-7.0|0|0|-3.0||||||"
   "TC-31|TC-02|blueberry_rows.world|0.0|-7.0|-1.0|0|0||||||"
   "TC-02-large-yaw|TC-09|blueberry_rows.world|0.0|-7.0|2.0|0.20|1.57||||||"
+  # Initial lateral offset (0.1 m) + LiDAR-fused SHIFT_Y: the runner replaces
+  # goal-y with the perceived d_C at t0 so the robot ends on the row centre.
+  "TC-36|TC-36|blueberry_rows.world|0.10|-7.0|5.0|0|0||||||"
 )
 
 selected=("$@")

@@ -5,7 +5,7 @@
   "notes": [
     "expect=FRONT_CORRIDOR_BLOCKED, got=FRONT_CORRIDOR_BLOCKED"
   ],
-  "elapsed_s": 0.467,
+  "elapsed_s": 0.248,
   "start": [
     0.0,
     -7.0,

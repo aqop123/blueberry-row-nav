@@ -6,7 +6,7 @@
     "expect=INVALID_NUMBER, got=INVALID_NUMBER",
     "displacement=0.0000 m"
   ],
-  "elapsed_s": 0.613,
+  "elapsed_s": 0.35,
   "start": [
     0.0,
     -7.0,

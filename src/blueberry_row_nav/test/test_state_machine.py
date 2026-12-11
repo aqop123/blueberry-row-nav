@@ -30,6 +30,32 @@ def observation_with_heading(error):
     return observation
 
 
+def fused_observation(d_C, heading_error=0.0, confidence=0.9):
+    """Observation that passes the full SHIFT_Y fusion gate."""
+    observation = observation_with_heading(heading_error)
+    observation.d_C = d_C
+    observation.percep_ok = True
+    observation.centerline_valid = True
+    observation.left_valid = True
+    observation.right_valid = True
+    observation.confidence = confidence
+    observation.speed_scale = 1.0
+    return observation
+
+
+def make_shift_y(goal_y, d_C0, **overrides):
+    """State machine parked in SHIFT_Y with d_C0 latched from the goal."""
+    params = make_params(**overrides)
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    observation = fused_observation(d_C0)
+    state_machine.accept_goal(accepted(y=goal_y), observation, 0.0)
+    state_machine.state = SHIFT_Y
+    state_machine.active_axis = 'Y'
+    state_machine.reset_command()
+    return params, odom, state_machine, observation
+
+
 def accepted(x=0.0, y=0.0, yaw=0.0):
     return GoalCheckResult(accepted=True, x=x, y=y, yaw=yaw)
 
@@ -404,3 +430,156 @@ def test_advance_without_observation_stops_safely():
 
     assert state_machine.state == 'SAFETY_STOP'
     assert state_machine.reason == 'PERCEPTION_UNAVAILABLE'
+
+
+def test_accept_goal_latches_centerline_offset():
+    params = make_params()
+    odom = TempOdom(params)
+    state_machine = NavigationStateMachine(params, odom)
+    state_machine.accept_goal(accepted(y=0.1), fused_observation(0.12), 0.0)
+    assert state_machine.d_C0 == 0.12
+
+    state_machine = NavigationStateMachine(make_params(), TempOdom(params))
+    observation = fused_observation(0.12)
+    observation.centerline_valid = False
+    state_machine.accept_goal(accepted(y=0.1), observation, 0.0)
+    assert state_machine.d_C0 is None
+
+
+def test_shift_y_lidar_feedback_pushes_vy_toward_centerline():
+    # Odometry believes the shift is done but the LiDAR still sees the
+    # centreline 0.1 m to the left: fusion must drive +vy (left).
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.1, d_C0=0.1, y_lidar_weight=1.0)
+    odom.y = 0.1
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    fuse = output.telemetry['y_fusion']
+    assert fuse['fusion_active'] is True
+    assert fuse['e_lidar'] == 0.1
+    assert fuse['correction'] > 0.0
+    assert output.vy > 0.0
+
+
+def test_shift_y_lidar_feedback_pulls_back_after_overshoot():
+    # Odometry is done but the LiDAR shows the robot 0.1 m past the target
+    # (d_C = -0.3 while d_C* = -0.2): fusion must drive -vy (right).
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    odom.y = 0.2
+    observation.d_C = -0.3
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    assert output.telemetry['y_fusion']['correction'] < 0.0
+    assert output.vy < 0.0
+
+
+def test_shift_y_full_lidar_weight_does_not_stop_halfway():
+    # Regression: adding d_C directly to ey double-counts the displacement
+    # and stops at half the goal (0.1 m for goal 0.2 m).  With the plan-A
+    # relative term, the shift only ends once ~0.2 m has really been made.
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    velocity = (0.0, 0.0, 0.0)
+    now = 0.0
+    for _ in range(2000):
+        now += 0.05
+        output = state_machine.tick(now, 0.05, observation, velocity,
+                                    True, True)
+        velocity = (0.0, output.vy, 0.0)
+        # Perfect tracking: a leftward shift of odom.y moves the centreline
+        # offset from 0 to -odom.y.
+        observation.d_C = -odom.y
+        if state_machine.state != SHIFT_Y:
+            break
+    else:
+        raise AssertionError('SHIFT_Y never completed')
+    assert odom.y > 0.15
+    assert abs(odom.body_errors().ey) <= params.y_tol + 1e-9
+
+
+def test_shift_y_fusion_falls_back_when_gate_fails():
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    odom.y = 0.1
+    observation.left_valid = False
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    fuse = output.telemetry['y_fusion']
+    assert fuse['fusion_active'] is False
+    assert fuse['K_eff'] == 0.0
+    assert fuse['e_fused'] == fuse['ey_odom']
+    assert output.vy > 0.0
+
+
+def test_shift_y_fusion_requires_confidence_and_yaw_alignment():
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    odom.y = 0.1
+    observation.confidence = params.conf_slow_thresh - 0.01
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+    assert output.telemetry['y_fusion']['fusion_active'] is False
+
+    observation.confidence = 0.9
+    observation.heading_error = params.yaw_tol + 0.1
+    output = state_machine.tick(
+        0.10, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+    assert output.telemetry['y_fusion']['fusion_active'] is False
+
+
+def test_shift_y_fusion_falls_back_on_divergence():
+    # e_lidar = -0.4 vs e_odom = 0.1: a single bad scan must not yank the
+    # robot towards the tree row.
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    odom.y = 0.1
+    observation.d_C = -0.6
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    fuse = output.telemetry['y_fusion']
+    assert fuse['fusion_active'] is False
+    assert fuse['divergence'] > params.y_lidar_divergence_limit
+    assert fuse['e_fused'] == fuse['ey_odom']
+
+
+def test_shift_y_correction_is_limited():
+    # e_lidar - e_odom = -0.25 stays inside the divergence limit but the raw
+    # correction must still be clamped to +-L_C.
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=1.0)
+    odom.y = 0.1
+    observation.d_C = -0.35
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    fuse = output.telemetry['y_fusion']
+    assert fuse['fusion_active'] is True
+    assert fuse['correction'] == -params.y_lidar_correction_limit
+    assert fuse['e_fused'] == \
+        fuse['ey_odom'] - params.y_lidar_correction_limit
+
+
+def test_shift_y_without_fusion_ignores_lidar_offset():
+    params, odom, state_machine, observation = make_shift_y(
+        goal_y=0.2, d_C0=0.0, y_lidar_weight=0.0)
+    odom.y = 0.1
+    observation.d_C = -0.35
+
+    output = state_machine.tick(
+        0.05, 0.05, observation, (0.0, 0.0, 0.0), True, True)
+
+    fuse = output.telemetry['y_fusion']
+    assert fuse['fusion_active'] is False
+    assert fuse['K_eff'] == 0.0
+    assert fuse['e_fused'] == fuse['ey_odom']

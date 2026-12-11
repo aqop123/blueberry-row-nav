@@ -12,6 +12,15 @@ PARAM_SPECS = {
     # The command is capped by v_brake = sqrt(2*a*(|ex| - x_tol)) so the robot
     # can still stop inside the tolerance band without overshooting.
     'decel_x': (0.30, float),
+    # SHIFT_Y LiDAR lateral feedback (plan A: relative-displacement contract).
+    # K_C = 0 keeps the pure-odometry behaviour; K_C = 1 trusts the LiDAR
+    # d_C feedback fully.  Validate with 1.0 first, then settle on 0.3~0.5.
+    'y_lidar_weight': (0.0, float),
+    # Clamp on the fused correction added to the odometry error (m).
+    'y_lidar_correction_limit': (0.10, float),
+    # If |e_lidar - e_odom| exceeds this the scan is treated as bad and the
+    # tick falls back to pure odometry.
+    'y_lidar_divergence_limit': (0.30, float),
     'kp_yaw': (1.50, float),
     'kd_yaw': (0.25, float),
     'kp_x': (1.00, float),

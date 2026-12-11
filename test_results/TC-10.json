@@ -5,14 +5,14 @@
   "notes": [
     "expect=GOAL_LIMIT_EXCEEDED, got=GOAL_LIMIT_EXCEEDED"
   ],
-  "elapsed_s": 0.36,
+  "elapsed_s": 0.351,
   "start": [
-    0.0,
+    -9.663372480959345e-20,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    0.0,
+    -1.171611915150096e-19,
     -7.0,
     1.5707963267948963
   ],

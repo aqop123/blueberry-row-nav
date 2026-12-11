@@ -66,6 +66,11 @@ class NavigationStateMachine:
         self.stop_errors = None
         self.stop_travel: Optional[float] = None
         self.stop_command_pending = False
+        # LiDAR lateral feedback (SHIFT_Y): centreline offset latched at goal
+        # acceptance and the latest fusion breakdown for telemetry.
+        self.d_C0: Optional[float] = None
+        self.y_fusion: Optional[dict] = None
+        self.shift_y_fuse_entered = False
 
     def accept_goal(self, goal: GoalCheckResult, observation: Optional[RowObservation],
                     now: float) -> ControlOutput:
@@ -82,6 +87,12 @@ class NavigationStateMachine:
         self.stop_errors = None
         self.stop_travel = None
         self.stop_command_pending = False
+        self.d_C0 = None
+        self.y_fusion = None
+        self.shift_y_fuse_entered = False
+        if (observation is not None and observation.centerline_valid
+                and math.isfinite(observation.d_C)):
+            self.d_C0 = observation.d_C
         if (goal.zero_motion
                 or (abs(goal.x) <= params.x_tol
                     and abs(goal.y) <= params.y_tol
@@ -227,13 +238,32 @@ class NavigationStateMachine:
             raw = params.kp_yaw * error - params.kd_yaw * velocity[2]
             raw *= speed_scale
         elif self.state == SHIFT_Y:
-            if abs(errors.ey) <= params.y_tol:
+            e_y, fusion_active, fusion_tele = self.shift_y_fused_error(
+                errors, observation)
+            self.y_fusion = fusion_tele
+            if not self.shift_y_fuse_entered:
+                self.shift_y_fuse_entered = True
+                self.event = self.event or (
+                    f'SHIFT_Y_FUSE enter d_C0='
+                    f'{self._fmt_or_none(self.d_C0)} '
+                    f'd_C={self._fmt_or_none(fusion_tele["d_C"])} '
+                    f'e_lidar={self._fmt_or_none(fusion_tele["e_lidar"])} '
+                    f'K_eff={fusion_tele["K_eff"]:.2f} '
+                    f'active={fusion_active}')
+            if abs(e_y) <= params.y_tol:
+                self.event = self.event or (
+                    f'SHIFT_Y_FUSE exit d_C='
+                    f'{self._fmt_or_none(fusion_tele["d_C"])} '
+                    f'e_odom={fusion_tele["ey_odom"]:+.4f} '
+                    f'e_fused={fusion_tele["e_fused"]:+.4f} '
+                    f'K_eff={fusion_tele["K_eff"]:.2f} '
+                    f'active={fusion_active}')
                 self.advance(now)
                 return self.output()
-            self.check_side_clearance(errors.ey, observation)
+            self.check_side_clearance(e_y, observation)
             if self.state == SAFETY_STOP:
                 return self.output()
-            raw = params.kp_y * errors.ey * speed_scale
+            raw = params.kp_y * e_y * speed_scale
         elif self.state == MOVE_X:
             if abs(errors.ex) <= params.x_tol:
                 self.advance(now)
@@ -264,6 +294,10 @@ class NavigationStateMachine:
         self.set_axis_command(axis, raw, dt, allow_below_min=allow_below_min)
         return self.output()
 
+    @staticmethod
+    def _fmt_or_none(value):
+        return 'none' if value is None else f'{value:+.4f}'
+
     def move_x_profile(self, error: float, scale: float):
         """X-axis command with a terminal braking envelope.
 
@@ -285,6 +319,62 @@ class NavigationStateMachine:
         profile = min(params.vx_max, params.kp_x * magnitude, brake)
         profile *= clamp(scale, 0.0, 1.0)
         return math.copysign(profile, error), profile < params.vx_min
+
+    def shift_y_fused_error(self, errors, observation):
+        """SHIFT_Y lateral error with optional LiDAR feedback (plan A).
+
+        The goal contract stays relative to goal acceptance, so the LiDAR
+        term must express the same relative quantity to avoid double counting
+        the same displacement:
+
+            d_C*    = d_C(t0) - goal_y
+            e_lidar = d_C - d_C* = d_C - d_C(t0) + goal_y
+            e_odom  = errors.ey
+            e_fused = e_odom + clamp(K_C * (e_lidar - e_odom), -L_C, +L_C)
+
+        The fusion is gated on bilateral, high-confidence, yaw-aligned
+        perception; any gate failure or an excessive odom/LiDAR divergence
+        falls back to the pure odometry error with K_eff = 0.
+
+        Returns ``(e_fused, fusion_active, telemetry_dict)``.
+        """
+        params = self.params
+        e_odom = errors.ey
+        telemetry = {
+            'd_C': None, 'd_C0': self.d_C0, 'ey_odom': e_odom,
+            'e_lidar': None, 'e_fused': e_odom, 'K_eff': 0.0,
+            'fusion_active': False, 'correction': 0.0}
+        if (params.y_lidar_weight <= 0.0 or self.d_C0 is None
+                or observation is None):
+            return e_odom, False, telemetry
+        d_C = observation.d_C
+        telemetry['d_C'] = d_C
+        gate = (
+            observation.percep_ok
+            and observation.centerline_valid
+            and observation.left_valid
+            and observation.right_valid
+            and observation.confidence >= params.conf_slow_thresh
+            and abs(observation.heading_error) <= params.yaw_tol
+            and math.isfinite(d_C))
+        if not gate:
+            return e_odom, False, telemetry
+        e_lidar = d_C - self.d_C0 + self.odom.goal_y
+        telemetry['e_lidar'] = e_lidar
+        divergence = abs(e_lidar - e_odom)
+        if divergence > params.y_lidar_divergence_limit:
+            telemetry['divergence'] = divergence
+            return e_odom, False, telemetry
+        k_eff = clamp(params.y_lidar_weight, 0.0, 1.0)
+        correction = clamp(
+            k_eff * (e_lidar - e_odom),
+            -params.y_lidar_correction_limit,
+            params.y_lidar_correction_limit)
+        telemetry['K_eff'] = k_eff
+        telemetry['correction'] = correction
+        telemetry['fusion_active'] = True
+        telemetry['e_fused'] = e_odom + correction
+        return e_odom + correction, True, telemetry
 
     def update_settling(self, now: float,
                         velocity: Tuple[float, float, float],
@@ -326,8 +416,11 @@ class NavigationStateMachine:
             return self.output()
 
         errors = self.odom.body_errors()
+        e_y, _, fusion_tele = self.shift_y_fused_error(
+            errors, self.latest_observation)
+        self.y_fusion = fusion_tele
         within = (abs(errors.ex) <= params.x_tol
-                  and abs(errors.ey) <= params.y_tol
+                  and abs(e_y) <= params.y_tol
                   and abs(errors.eyaw) <= params.yaw_tol)
         if within or self.settle_corrections >= params.settle_max_corrections:
             # Distance actually travelled (from integrated feedback) between
@@ -353,7 +446,7 @@ class NavigationStateMachine:
 
         candidates = (
             (abs(errors.ex) / params.x_tol, MOVE_X, errors.ex),
-            (abs(errors.ey) / params.y_tol, SHIFT_Y, errors.ey),
+            (abs(e_y) / params.y_tol, SHIFT_Y, e_y),
             (abs(errors.eyaw) / params.yaw_tol, FINAL_YAW, errors.eyaw),
         )
         _, phase, error = max(candidates, key=lambda item: item[0])
@@ -383,6 +476,10 @@ class NavigationStateMachine:
             return (observation is not None
                     and abs(observation.heading_error) <= params.yaw_tol)
         if phase == SHIFT_Y:
+            if self.latest_observation is not None:
+                e_y, _, _ = self.shift_y_fused_error(
+                    errors, self.latest_observation)
+                return abs(e_y) <= params.y_tol
             return abs(errors.ey) <= params.y_tol
         if phase == MOVE_X:
             return abs(errors.ex) <= params.x_tol
@@ -419,7 +516,11 @@ class NavigationStateMachine:
                 direction = math.copysign(
                     1.0, self.latest_observation.heading_error)
             elif phase == SHIFT_Y:
-                direction = math.copysign(1.0, errors.ey)
+                e_y = errors.ey
+                if self.latest_observation is not None:
+                    e_y, _, _ = self.shift_y_fused_error(
+                        errors, self.latest_observation)
+                direction = math.copysign(1.0, e_y)
             elif phase == MOVE_X:
                 direction = math.copysign(1.0, errors.ex)
             else:
@@ -564,6 +665,8 @@ class NavigationStateMachine:
             'goal': {'x': self.odom.goal_x, 'y': self.odom.goal_y,
                      'yaw': self.odom.goal_yaw},
         }
+        if self.y_fusion is not None:
+            telemetry['y_fusion'] = self.y_fusion
         if self.stop_errors is not None:
             telemetry['stop_error'] = {
                 'ex': self.stop_errors.ex,

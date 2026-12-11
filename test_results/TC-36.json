@@ -1,0 +1,34 @@
+{
+  "case": "TC-36",
+  "passed": true,
+  "reason": "GOAL_REACHED",
+  "notes": [
+    "d_C0=0.1095 m, error=0.0810 m (ex=0.0807, ey=0.0068)",
+    "final_d_C=0.0019579277225090287, d_C_converged=True, fusion={'d_C': 0.0019579277225090287, 'd_C0': 0.10952894110028985, 'ey_odom': 0.007396804930158128, 'e_lidar': 0.0019228908087434438, 'e_fused': 0.0052072392815922545, 'K_eff': 0.4, 'fusion_active': True, 'correction': -0.002189565648565874}",
+    "stop_travel=0.0120 m (telemetry=0.0033 m)"
+  ],
+  "elapsed_s": 41.162,
+  "start": [
+    0.1,
+    -7.0,
+    1.5707963267948963
+  ],
+  "final": [
+    -0.016337017303753597,
+    -1.919288964544258,
+    1.5707963267948744
+  ],
+  "axes": [
+    "x",
+    "y"
+  ],
+  "axis_violations": 0,
+  "stop_travel_truth": 0.012000068756572509,
+  "stop_travel_telemetry": 0.003272968237911477,
+  "stop_error_at_command": {
+    "ex": 0.019373914766151912,
+    "ey": 0.010669773168069606,
+    "eyaw": 0.0005135972132095218
+  },
+  "stop_verified": true
+}

@@ -5,16 +5,16 @@
   "notes": [
     "fault=force_width_abnormal, expect=WIDTH_ABNORMAL, got=WIDTH_ABNORMAL"
   ],
-  "elapsed_s": 3.686,
+  "elapsed_s": 3.914,
   "start": [
     0.0,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    -1.3243845503600187e-13,
-    -6.815000000001175,
-    1.5707963267948926
+    -9.855202222405472e-14,
+    -6.86500000000083,
+    1.5707963267948943
   ],
   "axes": [
     "x"

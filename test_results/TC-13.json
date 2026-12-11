@@ -1,24 +1,34 @@
 {
   "case": "TC-13",
   "passed": true,
-  "reason": "SCAN_TIMEOUT",
+  "reason": "GOAL_REACHED",
   "notes": [
-    "fault=drop_scan1, reason=SCAN_TIMEOUT",
-    "axes=['x'], violations=0"
+    "fault=drop_scan1, reason=GOAL_REACHED",
+    "axes=['x', 'y'], violations=0",
+    "stop_travel=0.0000 m (telemetry=0.0082 m)"
   ],
-  "elapsed_s": 4.01,
+  "elapsed_s": 25.572,
   "start": [
-    0.0,
+    -8.556728308802185e-20,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    -1.7819208209177904e-13,
-    -6.727000000001612,
-    1.5707963267948906
+    0.0688409337274331,
+    -4.920472354296329,
+    1.5707963267949014
   ],
   "axes": [
-    "x"
+    "x",
+    "y"
   ],
-  "axis_violations": 0
+  "axis_violations": 0,
+  "stop_travel_truth": 0.0,
+  "stop_travel_telemetry": 0.00821064800273646,
+  "stop_error_at_command": {
+    "ex": 0.009278492185895857,
+    "ey": 0.05675963576384664,
+    "eyaw": 5.019244871056562e-05
+  },
+  "stop_verified": true
 }

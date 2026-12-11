@@ -5,7 +5,7 @@
   "notes": [
     "expect=GOAL_LIMIT_EXCEEDED, got=GOAL_LIMIT_EXCEEDED"
   ],
-  "elapsed_s": 0.361,
+  "elapsed_s": 0.317,
   "start": [
     0.0,
     -7.0,

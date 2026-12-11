@@ -3,22 +3,31 @@
   "passed": true,
   "reason": "GOAL_REACHED",
   "notes": [
-    "error=0.0396 m (ex=0.0395, ey=-0.0017)"
+    "error=0.0112 m (ex=-0.0094, ey=-0.0062)",
+    "stop_travel=0.0000 m (telemetry=0.0059 m)"
   ],
-  "elapsed_s": 15.585,
+  "elapsed_s": 17.508,
   "start": [
-    0.0,
+    -9.90403709402465e-20,
     -7.0,
     1.5707963267948963
   ],
   "final": [
-    -0.14827967304831413,
-    -5.960480804895635,
-    1.5707963267948852
+    -0.14382873653656794,
+    -6.009387939614768,
+    1.570796326794898
   ],
   "axes": [
     "x",
     "y"
   ],
-  "axis_violations": 0
+  "axis_violations": 0,
+  "stop_travel_truth": 0.0,
+  "stop_travel_telemetry": 0.005874844117028566,
+  "stop_error_at_command": {
+    "ex": 0.014493431882597628,
+    "ey": 0.010862626056608893,
+    "eyaw": 0.00017909732133309457
+  },
+  "stop_verified": true
 }

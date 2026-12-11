@@ -100,8 +100,10 @@ class SimTestRunner(Node):
             abs(cmd.get(axis, 0.0)) < 1e-6 for axis in ('vx', 'vy', 'wz'))
         stop_issued = (
             not self.state.get('stop_command_pending', True) or zero_cmd)
+        # Refresh on every zero-command tick: SETTLING can start another
+        # correction move, in which case only the last zero command matters.
         if (self.state.get('state') == 'SETTLING' and stop_issued
-                and not self.stop_state_seen and self.truth is not None):
+                and self.truth is not None):
             self.stop_state_seen = True
             self.stop_truth = tuple(self.truth)
         elif (self.state.get('state') == 'IDLE'
@@ -294,6 +296,15 @@ class SimTestRunner(Node):
                 self.spin_for(1.0)
         if case == 'TC-35':
             self.track_clearance = True
+        d_C0 = None
+        if case == 'TC-36':
+            # Plan A keeps the relative-displacement goal contract: starting
+            # from a lateral offset and ending on the row centre means the
+            # lateral goal component is the perceived offset d_C at t0.
+            d_C0 = self.observation.get('d_C')
+            if not isinstance(d_C0, (int, float)) or not math.isfinite(d_C0):
+                return self.result(case, False, f'no valid initial d_C: {d_C0}')
+            goal = (goal[0], float(d_C0), goal[2])
         # TC-21 drops the scan first and then sends the goal, so it must not
         # go through the usual zero-goal reset loop.
         if case != 'TC-21':
@@ -662,6 +673,29 @@ class SimTestRunner(Node):
             passed = bool(reached and error < 0.12
                           and self.axis_violations == 0)
             notes.append(f'paused={paused}, error={error:.4f} m')
+        elif case == 'TC-36':
+            # Initial lateral offset with LiDAR-fused SHIFT_Y: the goal
+            # returns the robot to the row centre (y = d_C at t0) while it
+            # travels forward.  The truth lateral error and the remaining
+            # centreline offset d_C must both converge below tolerance.
+            ok = self.wait_for(
+                lambda: self.state.get('state') == 'IDLE'
+                and self.state.get('reason') == 'GOAL_REACHED', timeout)
+            error, ex, ey = self.body_error(start, goal[0], goal[1])
+            final_d_C = self.observation.get('d_C')
+            fuse = self.state.get('y_fusion') or {}
+            d_C_ok = (isinstance(final_d_C, (int, float))
+                      and math.isfinite(final_d_C)
+                      and abs(final_d_C) < 0.05)
+            # The doc's criterion is the *lateral* truth error: the forward
+            # leg carries the known pure-odometry MOVE_X drift, which this
+            # case deliberately does not correct.
+            passed = bool(ok and abs(ey) < 0.05 and d_C_ok
+                          and self.axis_violations == 0)
+            notes.append(f'd_C0={d_C0:.4f} m, '
+                         f'error={error:.4f} m (ex={ex:.4f}, ey={ey:.4f})')
+            notes.append(f'final_d_C={final_d_C}, d_C_converged={d_C_ok}, '
+                         f'fusion={fuse}')
         elif case == 'TC-35':
             # Non-functional: the swept envelope must keep a minimum
             # clearance throughout the manoeuvre, not just at the goal.
