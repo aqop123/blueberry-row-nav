@@ -15,9 +15,9 @@ cleanup() {
   pkill -f 'ign gazebo' >/dev/null 2>&1 || true
   pkill -f 'blueberry_sim_bringup/feedback_vel_bridge' >/dev/null 2>&1 || true
   pkill -f 'laser_bridge/dual_lidar_fusion_node' >/dev/null 2>&1 || true
-  pkill -f 'blueberry_row_nav/row_navigation' >/dev/null 2>&1 || true
-  pkill -f 'blueberry_row_nav/row_perception' >/dev/null 2>&1 || true
-  pkill -f 'blueberry_row_nav/row_navigation_viz' >/dev/null 2>&1 || true
+  pkill -f 'blueberry_row_navigation/row_navigation' >/dev/null 2>&1 || true
+  pkill -f 'blueberry_row_navigation/row_perception' >/dev/null 2>&1 || true
+  pkill -f 'blueberry_row_navigation/row_navigation_viz' >/dev/null 2>&1 || true
   sleep 2
 }
 trap cleanup EXIT

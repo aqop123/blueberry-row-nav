@@ -1,0 +1,6 @@
+# Inject a known initial global heading (rad) at a charging station or a
+# fixed parking slot.  The localization node marks heading_initialized=true.
+float64 yaw
+---
+bool success
+string message

@@ -1,0 +1,14 @@
+# Drive through one row using the existing row_navigation stack.
+string row_id
+# Entry side: "A" or "B".  The exit is the opposite side.
+string entry_side
+---
+bool success
+string message
+string final_node
+geometry_msgs/Pose2D exit_pose
+float64 traveled_distance
+---
+string state
+float64 remaining_distance
+float64 progress

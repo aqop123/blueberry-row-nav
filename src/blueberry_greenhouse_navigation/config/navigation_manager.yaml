@@ -1,0 +1,15 @@
+navigation_manager:
+  ros__parameters:
+    # The top-level launch overrides map_file with the greenhouse map.
+    map_file: ""
+
+    localization_timeout: 10.0
+    pose_timeout: 0.50
+    service_timeout: 5.0
+    align_timeout: 30.0
+    stop_timeout: 3.0
+    min_speed_for_timeout: 0.05
+    # ROW_LOCAL (single-row goal through the global task manager).
+    row_local_timeout: 60.0
+    row_goal_accept_timeout: 5.0
+    row_local_release_delay: 0.3

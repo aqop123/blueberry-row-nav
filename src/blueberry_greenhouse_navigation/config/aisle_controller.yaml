@@ -1,0 +1,44 @@
+aisle_controller:
+  ros__parameters:
+    control_rate: 20.0
+
+    # Velocity envelope.  Every cycle emits exactly one non-zero axis.
+    vx_max: 0.35
+    vy_max: 0.20
+    wz_max: 0.40
+    vx_min: 0.06
+    vy_min: 0.04
+    wz_min: 0.03
+    acc_limit: 0.50
+    decel_x: 0.30
+
+    # Tracking gains for the fixed reference line.
+    kp_yaw: 1.50
+    kd_yaw: 0.25
+    kp_x: 1.00
+    kp_y: 1.20
+
+    # Tolerances for the public aisle (RTK based, wider than row_nav).
+    position_tolerance: 0.05
+    lateral_tolerance: 0.10
+    yaw_tolerance: 0.02
+    realign_yaw_thresh: 0.08
+
+    # AXIS_SWITCH handshake, copied from row_navigation.  The minimum
+    # startup speed is the per-axis vx_min/vy_min/wz_min above.
+    axis_switch_move_thresh: 0.02
+    axis_switch_confirm_frames: 2
+    axis_switch_timeout: 5.0
+
+    align_confirm_frames: 3
+    stop_velocity_threshold: 0.01
+    stop_confirm_frames: 2
+    max_lateral_corrections: 3
+    max_goal_retries: 5
+    # Reverse travel is forbidden; accept a small forward overshoot.
+    max_overshoot_tolerance: 0.30
+
+    # Localization DEGRADED (multipath hold window) speed cap.
+    degraded_speed_scale: 0.50
+
+    pose_timeout: 0.5

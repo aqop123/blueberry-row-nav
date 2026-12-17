@@ -1,0 +1,52 @@
+greenhouse:
+  frame_id: map
+  # Local ENU origin (latitude, longitude, altitude).
+  origin_lla: [30.123456, 120.123456, 10.0]
+
+  aisles:
+    - id: aisle_A
+      start: [0.0, 0.0]
+      end: [0.0, 15.0]
+      width: 1.8
+      reference_yaw: 1.5707963
+      entry_tolerance: 0.15
+
+    - id: aisle_B
+      start: [20.0, 0.0]
+      end: [20.0, 15.0]
+      width: 1.8
+      reference_yaw: 1.5707963
+      entry_tolerance: 0.15
+
+  rows:
+    - id: row_01
+      entry_A: [0.0, 2.0]
+      entry_B: [20.0, 2.0]
+      heading_A_to_B: 0.0
+      heading_B_to_A: 3.1415926
+      row_width: 1.50
+      traversable: true
+
+    - id: row_02
+      entry_A: [0.0, 5.0]
+      entry_B: [20.0, 5.0]
+      heading_A_to_B: 0.0
+      heading_B_to_A: 3.1415926
+      row_width: 1.50
+      traversable: true
+
+    - id: row_03
+      entry_A: [0.0, 8.0]
+      entry_B: [20.0, 8.0]
+      heading_A_to_B: 0.0
+      heading_B_to_A: 3.1415926
+      row_width: 1.50
+      traversable: true
+
+    - id: row_04
+      entry_A: [0.0, 11.0]
+      entry_B: [20.0, 11.0]
+      heading_A_to_B: 0.0
+      heading_B_to_A: 3.1415926
+      row_width: 1.50
+      traversable: true

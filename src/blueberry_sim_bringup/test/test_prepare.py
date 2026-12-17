@@ -71,8 +71,8 @@ def test_gazebo_target_pids_ignores_unrelated_processes():
 def test_gazebo_target_pids_reclaims_orphaned_viz_node():
     processes = {
         1: (0, 'init'),
-        30: (1, '/usr/bin/python3 /ws/install/blueberry_row_nav/lib/'
-                'blueberry_row_nav/row_navigation_viz --ros-args '
+        30: (1, '/usr/bin/python3 /ws/install/blueberry_row_navigation/lib/'
+                'blueberry_row_navigation/row_navigation_viz --ros-args '
                 '-r __node:=row_navigation_viz'),
     }
     assert gazebo_target_pids(processes, protected={1}) == {30}

@@ -26,6 +26,10 @@ GENERATORS = (
     ('clearpath_generator_gz', 'generate_param'),
 )
 
+_GREENHOUSE_BIN = (
+    '/install/blueberry_greenhouse_navigation/lib/'
+    'blueberry_greenhouse_navigation/')
+
 GAZEBO_COMMAND_PATTERNS = (
     'ign gazebo',
     'ign-gazebo',
@@ -41,13 +45,23 @@ GAZEBO_COMMAND_PATTERNS = (
 # In particular, more than one row_navigation_viz would publish conflicting
 # odom -> temp_odom transforms and make RViz's frame jump.
 STALE_SIM_COMMAND_PATTERNS = GAZEBO_COMMAND_PATTERNS + (
-    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_navigation',
-    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_navigation_viz',
-    '/install/blueberry_row_nav/lib/blueberry_row_nav/row_perception',
+    '/install/blueberry_row_navigation/lib/blueberry_row_navigation/row_navigation',
+    '/install/blueberry_row_navigation/lib/blueberry_row_navigation/row_navigation_viz',
+    '/install/blueberry_row_navigation/lib/blueberry_row_navigation/row_perception',
     '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/feedback_vel_bridge',
     '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/tf_relay',
     '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/sim_diagnostics',
     '/install/laser_bridge/lib/laser_bridge/dual_lidar_fusion_node',
+    '/install/blueberry_sim_bringup/lib/blueberry_sim_bringup/sim_rtk_bridge',
+    _GREENHOUSE_BIN + 'global_map_node',
+    _GREENHOUSE_BIN + 'rtk_adapter',
+    _GREENHOUSE_BIN + 'blueberry_localization',
+    _GREENHOUSE_BIN + 'global_planner',
+    _GREENHOUSE_BIN + 'motion_arbiter',
+    _GREENHOUSE_BIN + 'aisle_controller',
+    _GREENHOUSE_BIN + 'row_nav_adapter',
+    _GREENHOUSE_BIN + 'navigation_manager',
+    '__node:=gps_link_static_tf',
     '__ns:=/do100_0000',
     '__node:=clock_bridge',
     '__node:=ground_truth_bridge',

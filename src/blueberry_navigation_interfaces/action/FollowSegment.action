@@ -1,0 +1,15 @@
+# Follow one path segment.  When align_only is true the controller only
+# rotates in place to segment.target_heading (used for the 90 degree entry
+# turn and the final entry alignment).
+PathSegment segment
+bool align_only
+---
+bool success
+string message
+geometry_msgs/Pose2D final_pose
+---
+string state
+float64 progress
+float64 e_rem
+float64 e_y
+float64 e_psi

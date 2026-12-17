@@ -50,6 +50,7 @@ setup(
             'fusion_diagnostics = blueberry_sim_bringup.fusion_diagnostics:main',
             'tf_relay = blueberry_sim_bringup.tf_relay:main',
             'generate_blueberry_world = blueberry_sim_bringup.generate_world:main',
+            'sim_rtk_bridge = blueberry_sim_bringup.sim_rtk_bridge:main',
         ],
     },
 )

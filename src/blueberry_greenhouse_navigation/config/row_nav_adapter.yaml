@@ -1,0 +1,35 @@
+row_nav_adapter:
+  ros__parameters:
+    # The top-level launch overrides map_file with the greenhouse map.
+    map_file: ""
+
+    row_exit_margin: 0.60
+    # Effective margin is clamped to aisle.width/2 - robot_half_length -
+    # exit_wall_clearance so an RTK outage safety stop cannot cross the edge.
+    robot_half_length: 0.35
+    exit_wall_clearance: 0.05
+    exit_arrival_tol: 0.05
+    aisle_capture_tol: 0.15
+    max_exit_overshoot: 0.40
+    max_row_lateral: 0.45
+
+    # Entry validation before handing control to row_navigation.  A
+    # non-positive position tolerance falls back to the aisle's
+    # entry_tolerance from the map.
+    entry_position_tolerance: 0.0
+    entry_heading_tolerance: 0.10
+
+    # Short base_link goal sent before the full traversal so row_navigation
+    # can align to the perceived row walls before locking a long goal.
+    entry_prime_distance: 0.30
+    entry_prime_timeout: 25.0
+    goal_accept_timeout: 5.0
+
+    stop_velocity_threshold: 0.01
+    stop_confirm_frames: 2
+    stop_timeout: 3.0
+
+    # Must stay <= row_navigation max_goal_x (top-level launch sets 50.0).
+    max_goal_distance: 50.0
+    pose_timeout: 0.50
+    control_rate: 10.0

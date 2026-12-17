@@ -49,9 +49,13 @@ row_navigation:
     robot_half_width: 0.26  # 车体半宽
     robot_half_length: 0.35 # 车体半长
     rotation_safety_margin: 0.08 # 原地旋转安全圆半径的附加余量：rot_radius = hypot(half_length, half_width) + 0.08。最近的障碍点距离小于该半径就禁止旋转
+    envelope_stop_enabled: false # 包络安全停车/暂停/预检拒绝总开关：false(默认) 按模块边界，LiDAR 点云
+                                 # 不触发前向暂停/侧向停车/目标预检拒绝；true 恢复旧有动态安全检测。
+    front_slow_enabled: true    # 正前方包络降速默认开启，只降速不停车。
+    front_min_speed_ratio: 0.25 # 前向净空 <= front_stop_dist 时的最低速度比例。
     side_stop_dist: 0.02    # 横移 SHIFT_Y 时，运动一侧的净空小于 12 cm 就触发侧向安全停车。
-    front_stop_dist: 0.10   # 前进 SHIFT_X 时，净空小于 30 cm 就触发前方安全停车。
-    front_slow_dist: 1.30   # 前进时，前方净空 ≥ 1.30 m 用全速；在 0.55～1.30 m 之间按线性比例减速。
+    front_stop_dist: 0.10   # 默认作为降速下限距离；仅 envelope_stop_enabled=true 时作为零速暂停距离。
+    front_slow_dist: 1.30   # 前进时，前方净空 ≥ 1.30 m 用全速；在 0.10～1.30 m 之间线性降速。
     rear_stop_dist: 0.30    # 
     rear_slow_dist: 1.30
     max_goal_x: 15.0        # 单次目标允许的最大前后位移。abs(dx) > 15 直接拒绝（GOAL_LIMIT_EXCEEDED）。注意这是单条目标上限，不是整垄总行程。
@@ -77,6 +81,16 @@ row_navigation:
     acc_limit: 0.50 # 指令变化率限制：每个控制周期最多变化 0.50 * dt。对线速度相当于 0.5 m/s²，对偏航相当于 0.5 rad/s²。
     decel_x: 0.30   # MOVE_X 终点制动曲线减速度（m/s²）：v_brake = sqrt(2*0.30*max(|ex|-x_tol,0))，
                     # 进入制动区后允许命令低于 vx_min 并连续降到零，减少终点速度突变和停车过冲。
+    # 双侧枝叶降速（功能二）。默认开启，按左右净空三状态限速
+    # （NORMAL/SINGLE/BOTH）；与 envelope_stop_enabled 解耦，不触发停车。
+    plant_slow_enabled: true
+    plant_left_near_thresh: 0.35
+    plant_right_near_thresh: 0.35
+    plant_normal_speed: 0.30
+    plant_single_speed: 0.20
+    plant_both_speed: 0.08
+    plant_enter_frames: 3
+    plant_exit_frames: 5
     kp_yaw: 1.50
     kd_yaw: 0.25
     kp_x: 1.00

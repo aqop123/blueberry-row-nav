@@ -1,0 +1,17 @@
+string target_row_id
+# "A" or "B"
+string entry_side
+uint8 ARRIVE_AT_ENTRY=0
+uint8 TRAVERSE_ROW=1
+uint8 ROW_LOCAL=2
+uint8 task_mode
+# ROW_LOCAL only: base_link-relative row goal, same semantics as /custom_goal.
+geometry_msgs/Pose2D row_local_goal
+---
+bool success
+string message
+string final_node
+---
+string current_state
+string current_segment
+float32 progress

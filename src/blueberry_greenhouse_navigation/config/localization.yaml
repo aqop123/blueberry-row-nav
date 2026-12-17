@@ -1,0 +1,70 @@
+rtk_adapter:
+  ros__parameters:
+    input_mode: navsatfix
+    navsatfix_topic: /rtk/navsatfix
+    planar_topic: /rtk/pose
+    output_topic: /rtk/fix
+    frame_id: map
+    # The top-level launch overrides map_file with the greenhouse map.
+    map_file: ""
+    origin_lla: [30.123456, 120.123456, 10.0]
+    navsat_fix_type: 3
+    planar_fix_type: 3
+    navsat_float_covariance_threshold: 0.01
+    timeout: 0.5
+    publish_rate: 10.0
+
+blueberry_localization:
+  ros__parameters:
+    map_frame: map
+    odom_frame: odom
+    base_frame: base_link
+    feedback_vel_topic: /feedback_vel
+    feedback_vel_stamped_topic: /feedback_vel_stamped
+    rtk_topic: /rtk/fix
+    odom_global_topic: /odometry/global
+    odom_local_topic: /odometry/local
+    status_topic: /localization/status
+
+    # Measured antenna lever arm relative to base_link.
+    gps_x_offset: 0.0
+    gps_y_offset: 0.0
+    gps_z_offset: 0.0
+
+    # NaN means "unknown": use the COG straight-line calibration instead.
+    initial_yaw: .nan
+
+    control_rate: 50.0
+    vel_deadband: 0.01
+    k_slip_x: 1.0
+    k_slip_y: 1.0
+    k_slip_yaw: 1.0
+
+    process_noise_xy: 0.0025
+    process_noise_yaw: 0.00001
+    initial_position_variance: 0.25
+    initial_yaw_variance: 0.0025
+    rtk_min_variance: 0.0001
+
+    max_pose_age: 0.30
+    max_feedback_age: 0.30
+    max_position_covariance: 0.05
+    max_yaw_covariance: 0.01
+    max_position_jump: 0.40
+    min_motion_for_heading_align: 0.80
+
+    cog_min_baseline: 0.30
+    cog_max_age: 2.5
+    cog_max_yaw_change: 0.15
+    cog_min_speed: 0.05
+    cog_max_lateral_speed: 0.05
+    cog_max_yaw_rate: 0.10
+    cog_rtk_sigma: 0.03
+    cog_min_variance: 0.0025
+
+    transient_hold_duration: 1.5
+    recovery_stable_duration: 3.0
+    require_rtk_fixed: true
+
+    reacquire_confirmations: 3
+    reacquire_radius: 0.30

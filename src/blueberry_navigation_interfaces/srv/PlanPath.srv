@@ -1,0 +1,16 @@
+# Plan from an arbitrary map-frame pose to a row entry.
+geometry_msgs/Pose2D start
+string target_row_id
+# "A" or "B"
+string entry_side
+# 0: ARRIVE_AT_ENTRY, 1: TRAVERSE_ROW
+uint8 ARRIVE_AT_ENTRY=0
+uint8 TRAVERSE_ROW=1
+uint8 task_mode
+# Optional explicit goal node (e.g. "A3").  Empty means derive it from the
+# target row and entry side.
+string goal_node
+---
+bool success
+string message
+PathSegment[] segments

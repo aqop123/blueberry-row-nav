@@ -1,0 +1,49 @@
+# Map matching the Gazebo blueberry_rows.world layout.
+#
+# The generated world has four plant lines at x ~= -2.55, -0.85, 0.85, 2.55
+# and 15 m of plants along y.  The navigable row corridors are therefore the
+# gaps centred at x = -1.70, 0.00 and 1.70.  The two public aisles run along
+# x at the plant ends (y = -8.0 and +8.0); the headland extends 2 m beyond.
+greenhouse:
+  frame_id: map
+  origin_lla: [30.123456, 120.123456, 0.0]
+
+  aisles:
+    - id: aisle_A
+      start: [-4.0, -8.0]
+      end: [4.0, -8.0]
+      width: 1.8
+      reference_yaw: 0.0
+      entry_tolerance: 0.20
+
+    - id: aisle_B
+      start: [-4.0, 8.0]
+      end: [4.0, 8.0]
+      width: 1.8
+      reference_yaw: 0.0
+      entry_tolerance: 0.20
+
+  rows:
+    - id: row_01
+      entry_A: [-1.70, -8.0]
+      entry_B: [-1.70, 8.0]
+      heading_A_to_B: 1.5707963
+      heading_B_to_A: -1.5707963
+      row_width: 1.70
+      traversable: true
+
+    - id: row_02
+      entry_A: [0.0, -8.0]
+      entry_B: [0.0, 8.0]
+      heading_A_to_B: 1.5707963
+      heading_B_to_A: -1.5707963
+      row_width: 1.70
+      traversable: true
+
+    - id: row_03
+      entry_A: [1.70, -8.0]
+      entry_B: [1.70, 8.0]
+      heading_A_to_B: 1.5707963
+      heading_B_to_A: -1.5707963
+      row_width: 1.70
+      traversable: true

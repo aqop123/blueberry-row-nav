@@ -24,7 +24,10 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-from blueberry_row_nav.perception.params import node_overrides
+from blueberry_greenhouse_navigation.manager.launch_helpers.global_stack import (
+    make_global_stack,
+)
+from blueberry_row_navigation.perception.params import node_overrides
 from blueberry_sim_bringup.prepare import (
     kill_stale_gazebo,
     patch_platform_service,
@@ -73,6 +76,16 @@ def prepare_simulation(context):
     world_file, summary = prepare_world(
         worlds_dir, world_name, optimize_world,
         static_plants=static_plants)
+
+    global_navigation = (
+        LaunchConfiguration('global_navigation').perform(context)
+        .strip().lower() not in ('false', '0', 'no', 'off'))
+    global_map_file = (LaunchConfiguration('global_map_file')
+                       .perform(context).strip())
+    if not global_map_file:
+        global_map_file = str(
+            Path(get_package_share_directory('blueberry_greenhouse_navigation'))
+            / 'config' / 'greenhouse_map_sim.yaml')
 
     resource_paths = [get_package_share_directory('virtual_maize_field')]
     for prefix in os.environ.get('AMENT_PREFIX_PATH', '').split(':'):
@@ -183,24 +196,37 @@ def prepare_simulation(context):
             str(share / 'config' / 'sim_fusion.yaml'),
         ],
     )
+    row_nav_remap = (('/cmd_vel', '/row_motion_cmd')
+                     if global_navigation
+                     else ('/cmd_vel', f'/{robot_namespace}/cmd_vel'))
+    # The YAML file must come first.  rclcpp applies a node-specific section
+    # (``row_navigation:``) after wildcard (``/**``) entries that appear in an
+    # earlier parameter file, which would silently discard later wildcard
+    # overrides such as ``max_goal_x``.  Putting the file first lets the
+    # wildcard dicts below take effect in list order.
+    navigation_params = [
+        str(share / 'config' / 'sim_nav_params.yaml'),
+        {'use_sim_time': use_sim_time},
+        {'has_rear_scan': ParameterValue(
+            LaunchConfiguration('has_rear_scan'), value_type=bool)},
+    ]
+    if global_navigation:
+        # The arbiter is the only /cmd_vel publisher in global mode and the
+        # row stack must be able to accept a full 15 m row plus margin.
+        navigation_params.append({'max_goal_x': 50.0})
     navigation = Node(
-        package='blueberry_row_nav',
+        package='blueberry_row_navigation',
         executable='row_navigation',
         name='row_navigation',
         output='screen',
-        parameters=[
-            {'use_sim_time': use_sim_time},
-            str(share / 'config' / 'sim_nav_params.yaml'),
-            {'has_rear_scan': ParameterValue(
-                LaunchConfiguration('has_rear_scan'), value_type=bool)},
-        ],
-        remappings=[('/cmd_vel', f'/{robot_namespace}/cmd_vel')],
+        parameters=navigation_params,
+        remappings=[row_nav_remap],
     )
     nav_section = yaml.safe_load(
         (share / 'config' / 'sim_nav_params.yaml').read_text()
     )['row_navigation']['ros__parameters']
     perception = Node(
-        package='blueberry_row_nav',
+        package='blueberry_row_navigation',
         executable='row_perception',
         name='row_perception',
         output='screen',
@@ -208,7 +234,7 @@ def prepare_simulation(context):
                     node_overrides(nav_section)],
     )
     navigation_viz = Node(
-        package='blueberry_row_nav',
+        package='blueberry_row_navigation',
         executable='row_navigation_viz',
         name='row_navigation_viz',
         output='screen',
@@ -241,12 +267,46 @@ def prepare_simulation(context):
             # Simulation-only: publish odom -> base_link from the ground
             # truth pose so RViz (fixed frame odom) and tf2 see a connected
             # world tree.  The controller never uses this pose.
-            'ground_truth_topic': '/sim/ground_truth_tf',
+            'ground_truth_topic': (
+                '' if global_navigation else '/sim/ground_truth_tf'),
             'truth_frame': f'{robot_namespace}/robot',
             'odom_frame': 'odom',
             'base_frame': 'base_link',
         }],
     )
+    global_actions = []
+    if global_navigation:
+        robot_cmd_topic = (f'/{robot_namespace}/cmd_vel'
+                           if robot_namespace else '/cmd_vel')
+        planner_params = {
+            'robot_half_width': ParameterValue(
+                LaunchConfiguration('robot_half_width'), value_type=float),
+            'robot_half_length': ParameterValue(
+                LaunchConfiguration('robot_half_length'), value_type=float),
+            'aisle_start_clearance': ParameterValue(
+                LaunchConfiguration('aisle_start_clearance'), value_type=float),
+        }
+        global_actions = make_global_stack(
+            global_map_file, use_sim_time,
+            LaunchConfiguration('global_initial_yaw'),
+            cmd_vel_topic=robot_cmd_topic,
+            planner_params=planner_params)
+        global_actions.append(Node(
+            package='blueberry_sim_bringup',
+            executable='sim_rtk_bridge',
+            name='sim_rtk_bridge',
+            output='screen',
+            parameters=[{
+                'use_sim_time': use_sim_time,
+                'truth_topic': '/sim/ground_truth_tf',
+                'truth_frame': f'{robot_namespace}/robot',
+                'output_topic': '/rtk/navsatfix',
+                'frame_id': 'gps_link',
+                'map_file': global_map_file,
+                'fix_type': 3,
+                'publish_rate': 10.0,
+            }],
+        ))
     # Snapshot the value before the clearpath include runs: that include passes
     # 'rviz': 'false' and, in Humble, include arguments leak into the global
     # launch context, which would otherwise silently disable this node.
@@ -286,6 +346,7 @@ def prepare_simulation(context):
         navigation_viz,
         diagnostics,
         tf_relay,
+        *global_actions,
         rviz,
     ]
     return [action for action in actions if action is not None]
@@ -336,6 +397,26 @@ def generate_launch_description():
             'laser_alias_offsets', default_value='[0.0, 0.0, 0.0, 0.0]',
             description='Planar (x,y) offsets per laser alias TF: '
                         '[lidar0_x, lidar0_y, lidar1_x, lidar1_y].'),
+        DeclareLaunchArgument(
+            'global_navigation', default_value='false',
+            description='Start the global greenhouse navigation stack and '
+                        'remap row_navigation /cmd_vel to /row_motion_cmd.'),
+        DeclareLaunchArgument(
+            'global_map_file', default_value='',
+            description='Greenhouse map for global mode; empty uses '
+                        'blueberry_greenhouse_navigation/config/greenhouse_map_sim.yaml.'),
+        DeclareLaunchArgument(
+            'global_initial_yaw', default_value=LaunchConfiguration('spawn_yaw'),
+            description='Known initial heading for the simulated robot.'),
+        DeclareLaunchArgument(
+            'robot_half_width', default_value='0.26',
+            description='Robot half width used for aisle start clearance.'),
+        DeclareLaunchArgument(
+            'robot_half_length', default_value='0.35',
+            description='Robot half length used for aisle start clearance.'),
+        DeclareLaunchArgument(
+            'aisle_start_clearance', default_value='0.05',
+            description='Extra clearance from aisle edges at planning start.'),
         DeclareLaunchArgument(
             'kill_stale', default_value='true',
             description='Terminate leftover Gazebo launches before starting. '
