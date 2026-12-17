@@ -4,6 +4,8 @@ from blueberry_greenhouse_navigation.row_adapter.row_exit_supervisor import (
     DEGRADED,
     FAILED,
     INVALID,
+    NAV_FAILURE_REASONS,
+    NAV_NORMAL_REASONS,
     RUNNING,
     STOPPING,
     SUCCEEDED,
@@ -14,6 +16,37 @@ from blueberry_greenhouse_navigation.row_adapter.row_exit_supervisor import (
     effective_exit_margin,
     entry_validation_error,
 )
+from blueberry_row_navigation.common.status import Reason
+
+
+def test_failure_reasons_derived_from_shared_reason_enum():
+    expected = {reason.value for reason in Reason} - {
+        'GOAL_REACHED', 'ZERO_GOAL', 'WAITING_SENSORS'}
+    assert NAV_FAILURE_REASONS == expected
+    assert NAV_NORMAL_REASONS == {
+        'GOAL_REACHED', 'ZERO_GOAL', 'WAITING_SENSORS'}
+    for normal in NAV_NORMAL_REASONS:
+        assert normal not in NAV_FAILURE_REASONS
+
+
+@pytest.mark.parametrize('kwargs', [
+    {'exit_arrival_tol': 0.0},
+    {'max_row_lateral': -1.0},
+    {'stop_timeout': float('nan')},
+    {'row_exit_margin': float('inf')},
+    {'stop_confirm_frames': 0},
+])
+def test_row_exit_params_validation(kwargs):
+    with pytest.raises(ValueError):
+        RowExitParams(**kwargs).validate()
+
+
+def test_supervisor_validates_params():
+    spec = RowExitSpec(
+        entry_point=(0.0, 0.0), exit_point=(20.0, 0.0),
+        row_length=20.0, travel_heading=0.0, aisle_normal=(-1.0, 0.0))
+    with pytest.raises(ValueError):
+        RowExitSupervisor(spec, RowExitParams(stop_timeout=-1.0))
 
 
 def test_effective_exit_margin_respects_aisle_geometry():
@@ -42,7 +75,6 @@ ZERO = (0.0, 0.0, 0.0)
 
 def make_supervisor(params=None):
     spec = RowExitSpec(
-        row_id='row_01',
         entry_point=(0.0, 0.0),
         exit_point=(20.0, 0.0),
         row_length=20.0,

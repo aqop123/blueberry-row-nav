@@ -2,9 +2,11 @@
 
 import heapq
 import math
+from dataclasses import dataclass
+from typing import Tuple
 
-from blueberry_greenhouse_navigation.map.map_model import GreenhouseMap, wrap_to_pi
-from blueberry_navigation_interfaces.msg import PathSegment
+from blueberry_greenhouse_navigation.common.geometry import wrap_to_pi
+from blueberry_greenhouse_navigation.map.map_model import GreenhouseMap
 
 CURRENT_POSE = 'CURRENT_POSE'
 
@@ -17,6 +19,21 @@ TRAVERSE_ROW = 1
 
 class PlanningError(ValueError):
     """Raised when a plan cannot be produced."""
+
+
+@dataclass(frozen=True)
+class PlannedSegment:
+    """ROS-free path segment returned by :class:`TopologyPlanner`."""
+
+    segment_id: str
+    segment_type: int
+    corridor_id: str
+    start_node: str
+    goal_node: str
+    start_position: Tuple[float, float]
+    goal_position: Tuple[float, float]
+    target_heading: float
+    expected_length: float
 
 
 class _Edge:
@@ -50,6 +67,16 @@ class TopologyPlanner:
         self.robot_half_width = float(robot_half_width)
         self.robot_half_length = float(robot_half_length)
         self.aisle_start_clearance = float(aisle_start_clearance)
+        for name, value, allow_zero in (
+                ('robot_half_width', self.robot_half_width, False),
+                ('robot_half_length', self.robot_half_length, False),
+                ('aisle_start_clearance', self.aisle_start_clearance, True)):
+            if not math.isfinite(value) or value < 0.0 \
+                    or (not allow_zero and value == 0.0):
+                raise ValueError(
+                    f'TopologyPlanner.{name} must be finite and '
+                    f'{" >= 0" if allow_zero else "> 0"} (got {value!r})')
+        self._adjacency_cache = {}
 
     # ------------------------------------------------------------- footprint
     def _footprint_extents(self, aisle, yaw):
@@ -68,7 +95,7 @@ class TopologyPlanner:
     # ------------------------------------------------------------- public API
     def plan(self, start, target_row_id: str, entry_side: str,
              task_mode: int, goal_node: str = ''):
-        """Return the ordered PathSegment list for one navigation task."""
+        """Return the ordered PlannedSegment list for one navigation task."""
         if target_row_id not in self.map.rows:
             raise PlanningError(f'unknown target row: {target_row_id}')
         side = entry_side.strip().upper()
@@ -201,51 +228,63 @@ class TopologyPlanner:
         return edges
 
     # -------------------------------------------------------------- topology
-    def _build_adjacency(self, exclude_row, dynamic_edges, start_node):
+    def _add_bidirectional(self, adjacency, node_a, node_b, length,
+                           segment_type, corridor_id,
+                           heading_ab, heading_ba=None):
+        pos_a = self.map.node_position(node_a)
+        pos_b = self.map.node_position(node_b)
+        if heading_ba is None:
+            heading_ba = wrap_to_pi(heading_ab + math.pi)
+        adjacency.setdefault(node_a, []).append(_Edge(
+            goal_node=node_b, length=length,
+            segment_type=segment_type, corridor_id=corridor_id,
+            start_node=node_a, start_position=pos_a,
+            goal_position=pos_b, heading=heading_ab))
+        adjacency.setdefault(node_b, []).append(_Edge(
+            goal_node=node_a, length=length,
+            segment_type=segment_type, corridor_id=corridor_id,
+            start_node=node_b, start_position=pos_b,
+            goal_position=pos_a, heading=heading_ba))
+
+    def _static_adjacency(self, exclude_row):
+        signature = tuple(sorted(
+            (row_id, bool(row.traversable))
+            for row_id, row in self.map.rows.items()))
+        key = (exclude_row, signature)
+        cached = self._adjacency_cache.get(key)
+        if cached is not None:
+            return cached
+
         adjacency = {}
-
-        def add(source, edge):
-            adjacency.setdefault(source, []).append(edge)
-
         for aisle_id, node_a, node_b, length in self.map.aisle_edges():
             pos_a = self.map.node_position(node_a)
             pos_b = self.map.node_position(node_b)
-            add(node_a, _Edge(
-                goal_node=node_b, length=length,
-                segment_type=AISLE_SEGMENT, corridor_id=aisle_id,
-                start_node=node_a, start_position=pos_a,
-                goal_position=pos_b,
-                heading=math.atan2(pos_b[1] - pos_a[1],
-                                   pos_b[0] - pos_a[0])))
-            add(node_b, _Edge(
-                goal_node=node_a, length=length,
-                segment_type=AISLE_SEGMENT, corridor_id=aisle_id,
-                start_node=node_b, start_position=pos_b,
-                goal_position=pos_a,
-                heading=math.atan2(pos_a[1] - pos_b[1],
-                                   pos_a[0] - pos_b[0])))
+            heading = math.atan2(pos_b[1] - pos_a[1],
+                                 pos_b[0] - pos_a[0])
+            self._add_bidirectional(
+                adjacency, node_a, node_b, length,
+                AISLE_SEGMENT, aisle_id, heading)
 
         for row_id, node_a, node_b, length in self.map.row_edges():
             if row_id == exclude_row:
                 continue
-            pos_a = self.map.node_position(node_a)
-            pos_b = self.map.node_position(node_b)
             row = self.map.rows[row_id]
             side_a = self.map.node_row_side(node_a)[1]
             side_b = self.map.node_row_side(node_b)[1]
-            add(node_a, _Edge(
-                goal_node=node_b, length=length,
-                segment_type=ROW_SEGMENT, corridor_id=row_id,
-                start_node=node_a, start_position=pos_a,
-                goal_position=pos_b, heading=row.heading(side_a)))
-            add(node_b, _Edge(
-                goal_node=node_a, length=length,
-                segment_type=ROW_SEGMENT, corridor_id=row_id,
-                start_node=node_b, start_position=pos_b,
-                goal_position=pos_a, heading=row.heading(side_b)))
+            self._add_bidirectional(
+                adjacency, node_a, node_b, length, ROW_SEGMENT, row_id,
+                row.heading(side_a), row.heading(side_b))
 
+        self._adjacency_cache[key] = adjacency
+        return adjacency
+
+    def _build_adjacency(self, exclude_row, dynamic_edges, start_node):
+        static = self._static_adjacency(exclude_row)
+        adjacency = {
+            node: list(edges) for node, edges in static.items()
+        }
         for goal_node, edge in dynamic_edges:
-            add(start_node, edge)
+            adjacency.setdefault(start_node, []).append(edge)
         return adjacency
 
     def _dijkstra(self, adjacency, start_node, goal_node):
@@ -281,39 +320,35 @@ class TopologyPlanner:
 
     # -------------------------------------------------------------- segments
     def _edges_to_segments(self, edges):
-        segments = []
-        for edge in edges:
-            segments.append(PathSegment(
+        return [
+            PlannedSegment(
                 segment_id=f'{edge.start_node}_to_{edge.goal_node}',
                 segment_type=edge.segment_type,
                 corridor_id=edge.corridor_id,
                 start_node=edge.start_node,
                 goal_node=edge.goal_node,
-                start_position=_point(edge.start_position),
-                goal_position=_point(edge.goal_position),
-                target_heading=edge.heading,
-                expected_length=edge.length))
-        return segments
+                start_position=(float(edge.start_position[0]),
+                                float(edge.start_position[1])),
+                goal_position=(float(edge.goal_position[0]),
+                               float(edge.goal_position[1])),
+                target_heading=float(edge.heading),
+                expected_length=float(edge.length))
+            for edge in edges
+        ]
 
     def _row_segment(self, row_id, from_side):
         row = self.map.rows[row_id]
         start = row.entry(from_side)
         goal_side = GreenhouseMap.opposite_side(from_side)
         goal = row.entry(goal_side)
-        return PathSegment(
+        return PlannedSegment(
             segment_id=f'{self.map.node_id(row_id, from_side)}'
                        f'_to_{self.map.node_id(row_id, goal_side)}',
             segment_type=ROW_SEGMENT,
             corridor_id=row_id,
             start_node=self.map.node_id(row_id, from_side),
             goal_node=self.map.node_id(row_id, goal_side),
-            start_position=_point(start),
-            goal_position=_point(goal),
+            start_position=(float(start[0]), float(start[1])),
+            goal_position=(float(goal[0]), float(goal[1])),
             target_heading=wrap_to_pi(row.heading(from_side)),
-            expected_length=row.length)
-
-
-def _point(position):
-    from geometry_msgs.msg import Point
-
-    return Point(x=float(position[0]), y=float(position[1]), z=0.0)
+            expected_length=float(row.length))

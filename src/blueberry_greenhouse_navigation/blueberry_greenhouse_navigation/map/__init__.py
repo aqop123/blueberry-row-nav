@@ -8,10 +8,11 @@ from .map_model import (
     load_map,
     parse_map,
 )
-from .projection import enu_to_lla, lla_to_enu
+from .projection import EnuProjector, enu_to_lla, lla_to_enu
 
 __all__ = [
     'Aisle',
+    'EnuProjector',
     'GreenhouseMap',
     'MapValidationError',
     'Row',

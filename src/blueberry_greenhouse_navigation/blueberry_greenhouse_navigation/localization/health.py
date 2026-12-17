@@ -3,22 +3,17 @@
 import math
 from typing import Optional, Tuple
 
-VALID = 0
-DEGRADED = 1
-RECOVERING = 2
-INVALID = 3
-
-NO_FIX = 0
-SINGLE = 1
-FLOAT = 2
-FIXED = 3
-
-STATE_NAMES = {
-    VALID: 'VALID',
-    DEGRADED: 'DEGRADED',
-    RECOVERING: 'RECOVERING',
-    INVALID: 'INVALID',
-}
+from blueberry_greenhouse_navigation.common.constants import (
+    DEGRADED,
+    FIXED,
+    FLOAT,
+    INVALID,
+    NO_FIX,
+    RECOVERING,
+    SINGLE,
+    STATE_NAMES,
+    VALID,
+)
 
 
 class LocalizationHealth:
@@ -52,13 +47,10 @@ class LocalizationHealth:
             return fix_type == FIXED
         return fix_type in (FIXED, FLOAT)
 
-    def _fix_ok(self, fix_type: int) -> bool:
-        return self.fix_type_ok(fix_type)
-
     def _anomaly_reason(self, now: float, rtk_age: float, fix_type: int,
                         pos_cov: float, yaw_cov: float,
                         jump_recent: bool) -> Optional[str]:
-        if not self._fix_ok(fix_type):
+        if not self.fix_type_ok(fix_type):
             return 'RTK_FIX_TYPE'
         if not math.isfinite(rtk_age) or rtk_age > self.max_pose_age:
             return 'RTK_TIMEOUT'
@@ -110,7 +102,6 @@ class LocalizationHealth:
 
         self.recovery_start = None
         if self.state == INVALID:
-            self.state = INVALID
             self.message = reason
             return self.state, self.message
         if self.state == RECOVERING:

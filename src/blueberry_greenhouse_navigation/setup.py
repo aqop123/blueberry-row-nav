@@ -15,6 +15,7 @@ setup(
             'config/greenhouse_map.yaml',
             'config/greenhouse_map_sim.yaml',
             'config/localization.yaml',
+            'config/motion_arbiter.yaml',
             'config/aisle_controller.yaml',
             'config/row_nav_adapter.yaml',
             'config/navigation_manager.yaml',

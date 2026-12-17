@@ -1,20 +1,19 @@
 """Greenhouse topology and geometry model with strict validation."""
 
 import math
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Dict, List, Tuple
 
 import yaml
+
+from blueberry_greenhouse_navigation.common.geometry import wrap_to_pi
 
 Point = Tuple[float, float]
 
 
 class MapValidationError(ValueError):
     """Raised when the greenhouse YAML is structurally or geometrically bad."""
-
-
-def wrap_to_pi(angle: float) -> float:
-    return math.atan2(math.sin(angle), math.cos(angle))
 
 
 def _finite(value) -> bool:
@@ -59,17 +58,17 @@ class Aisle:
     reference_yaw: float
     entry_tolerance: float = 0.15
 
-    @property
+    @cached_property
     def length(self) -> float:
         return math.hypot(self.end[0] - self.start[0],
                           self.end[1] - self.start[1])
 
-    @property
+    @cached_property
     def direction(self) -> float:
         return math.atan2(self.end[1] - self.start[1],
                           self.end[0] - self.start[0])
 
-    @property
+    @cached_property
     def unit(self) -> Point:
         length = self.length
         if length <= 1e-12:
@@ -77,7 +76,7 @@ class Aisle:
         return ((self.end[0] - self.start[0]) / length,
                 (self.end[1] - self.start[1]) / length)
 
-    @property
+    @cached_property
     def normal(self) -> Point:
         """Left-hand normal of the reference direction."""
         ux, uy = self.unit
@@ -125,17 +124,17 @@ class Row:
     row_width: float
     traversable: bool = True
 
-    @property
+    @cached_property
     def length(self) -> float:
         return math.hypot(self.entry_B[0] - self.entry_A[0],
                           self.entry_B[1] - self.entry_A[1])
 
-    @property
+    @cached_property
     def direction(self) -> float:
         return math.atan2(self.entry_B[1] - self.entry_A[1],
                           self.entry_B[0] - self.entry_A[0])
 
-    @property
+    @cached_property
     def unit(self) -> Point:
         length = self.length
         if length <= 1e-12:
@@ -177,7 +176,54 @@ class GreenhouseMap:
     origin_lla: Tuple[float, float, float]
     aisles: Dict[str, Aisle]
     rows: Dict[str, Row]
-    source: dict = field(default_factory=dict)
+
+    # -------------------------------------------------------------- caches
+    @cached_property
+    def _row_ids(self) -> Tuple[str, ...]:
+        """Row IDs ordered along aisle_A, which defines A1..An node IDs."""
+        aisle = self.aisles['aisle_A']
+        return tuple(sorted(
+            self.rows,
+            key=lambda row_id: (
+                aisle.project(self.rows[row_id].entry_A)[0], row_id)))
+
+    @cached_property
+    def _row_index(self) -> Dict[str, int]:
+        return {row_id: index + 1
+                for index, row_id in enumerate(self._row_ids)}
+
+    @cached_property
+    def _node_lookup(self) -> Dict[str, Tuple[str, str]]:
+        lookup = {}
+        for row_id in self._row_ids:
+            index = self._row_index[row_id]
+            for side in ('A', 'B'):
+                lookup[f'{side}{index}'] = (row_id, side)
+        return lookup
+
+    @cached_property
+    def _node_positions(self) -> Dict[str, Point]:
+        return {
+            node_id: self.rows[row_id].entry(side)
+            for node_id, (row_id, side) in self._node_lookup.items()
+        }
+
+    @cached_property
+    def _aisle_edges(self) -> Tuple[Tuple[str, str, str, float], ...]:
+        result = []
+        for aisle_id, aisle in self.aisles.items():
+            side = 'A' if aisle_id == 'aisle_A' else 'B'
+            entries = []
+            for row_id, row in self.rows.items():
+                point = row.entry(side)
+                entries.append((aisle.project(point)[0],
+                                self.node_id(row_id, side), point))
+            entries.sort(key=lambda item: (item[0], item[1]))
+            for first, second in zip(entries, entries[1:]):
+                length = math.hypot(
+                    second[2][0] - first[2][0], second[2][1] - first[2][1])
+                result.append((aisle_id, first[1], second[1], length))
+        return tuple(result)
 
     # ---------------------------------------------------------------- lookup
     def aisle_for_side(self, side: str) -> Aisle:
@@ -198,12 +244,8 @@ class GreenhouseMap:
         raise ValueError(f'unknown side: {side!r}')
 
     def row_order(self) -> List[str]:
-        """Row IDs ordered along aisle_A, which defines the A1..An node IDs."""
-        aisle = self.aisles['aisle_A']
-        return sorted(
-            self.rows,
-            key=lambda row_id: (
-                aisle.project(self.rows[row_id].entry_A)[0], row_id))
+        """Row IDs ordered along aisle_A, which defines A1..An node IDs."""
+        return list(self._row_ids)
 
     def node_id(self, row_id: str, side: str) -> str:
         side = side.strip().upper()
@@ -211,8 +253,7 @@ class GreenhouseMap:
             raise KeyError(f'unknown row: {row_id}')
         if side not in ('A', 'B'):
             raise ValueError(f'unknown side: {side!r}')
-        index = self.row_order().index(row_id) + 1
-        return f'{side}{index}'
+        return f'{side}{self._row_index[row_id]}'
 
     def node_position(self, node_id: str) -> Point:
         row_id, side = self.node_row_side(node_id)
@@ -220,89 +261,33 @@ class GreenhouseMap:
 
     def node_row_side(self, node_id: str) -> Tuple[str, str]:
         text = node_id.strip().upper()
-        if len(text) < 2 or text[0] not in ('A', 'B'):
-            raise KeyError(f'unknown node: {node_id}')
         try:
-            index = int(text[1:])
-        except ValueError as exc:
+            return self._node_lookup[text]
+        except KeyError as exc:
             raise KeyError(f'unknown node: {node_id}') from exc
-        order = self.row_order()
-        if index < 1 or index > len(order):
-            raise KeyError(f'unknown node: {node_id}')
-        return order[index - 1], text[0]
 
     def nodes(self) -> Dict[str, Point]:
-        result = {}
-        for row_id in self.rows:
-            for side in ('A', 'B'):
-                result[self.node_id(row_id, side)] = self.rows[row_id].entry(
-                    side)
-        return result
+        return dict(self._node_positions)
 
     def aisle_edges(self) -> List[Tuple[str, str, str, float]]:
         """Return (aisle_id, node_a, node_b, length) for adjacent entries."""
-        result = []
-        for aisle_id, aisle in self.aisles.items():
-            side = 'A' if aisle_id == 'aisle_A' else 'B'
-            entries = []
-            for row_id, row in self.rows.items():
-                point = row.entry(side)
-                entries.append((aisle.project(point)[0],
-                                self.node_id(row_id, side), point))
-            entries.sort(key=lambda item: (item[0], item[1]))
-            for first, second in zip(entries, entries[1:]):
-                length = math.hypot(
-                    second[2][0] - first[2][0], second[2][1] - first[2][1])
-                result.append((aisle_id, first[1], second[1], length))
-        return result
+        return list(self._aisle_edges)
 
     def row_edges(self) -> List[Tuple[str, str, str, float]]:
         """Return (row_id, node_A, node_B, length) for traversable rows."""
+        signature = tuple((row_id, bool(row.traversable))
+                          for row_id, row in self.rows.items())
+        cached = self.__dict__.get('_row_edges_cache')
+        if cached is not None and cached[0] == signature:
+            return list(cached[1])
         result = []
         for row_id, row in self.rows.items():
             if not row.traversable:
                 continue
             result.append((row_id, self.node_id(row_id, 'A'),
                            self.node_id(row_id, 'B'), row.length))
+        self.__dict__['_row_edges_cache'] = (signature, tuple(result))
         return result
-
-    def nearest_entry(self, point: Point, side: str,
-                      max_distance: Optional[float] = None
-                      ) -> Optional[Tuple[str, float]]:
-        best = None
-        for row_id, row in self.rows.items():
-            distance = math.hypot(point[0] - row.entry(side)[0],
-                                  point[1] - row.entry(side)[1])
-            if best is None or distance < best[1]:
-                best = (row_id, distance)
-        if best is None:
-            return None
-        if max_distance is not None and best[1] > max_distance:
-            return None
-        return best
-
-    def closest_aisle(self, point: Point) -> Tuple[Aisle, float, float]:
-        best = None
-        for aisle in self.aisles.values():
-            s, lateral = aisle.project(point)
-            distance = abs(lateral)
-            if best is None or distance < best[1]:
-                best = (aisle, distance, s)
-        if best is None:
-            raise MapValidationError('map has no aisle')
-        return best
-
-    def aisle_contains(self, point: Point, aisle_id: str,
-                       margin: float = 0.0) -> bool:
-        return self.aisles[aisle_id].contains(point, margin)
-
-    def row_remaining(self, point: Point, row_id: str,
-                      from_side: str) -> float:
-        row = self.rows[row_id]
-        ux, uy = row.unit
-        start = row.entry(from_side)
-        s = (point[0] - start[0]) * ux + (point[1] - start[1]) * uy
-        return row.length - s
 
     def to_dict(self) -> dict:
         return {
@@ -452,7 +437,6 @@ def parse_map(data: dict) -> GreenhouseMap:
         origin_lla=origin_lla,
         aisles=aisles,
         rows=rows,
-        source=root,
     )
     greenhouse.validate()
     return greenhouse

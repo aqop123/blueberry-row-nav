@@ -4,7 +4,7 @@ import math
 from collections import deque
 from typing import Optional, Tuple
 
-from geometry_msgs.msg import Twist, TwistStamped
+from geometry_msgs.msg import TransformStamped, Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from tf2_ros import TransformBroadcaster
@@ -12,13 +12,19 @@ from tf2_ros import TransformBroadcaster
 from blueberry_navigation_interfaces.msg import LocalizationStatus, RtkFix
 from blueberry_navigation_interfaces.srv import SetInitialHeading
 
+from blueberry_greenhouse_navigation.common.geometry import (
+    wrap_to_pi,
+    yaw_to_quaternion,
+)
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
 from .cog import CourseOverGround
-from .ekf import Ekf3, wrap_to_pi, yaw_to_quaternion
+from .ekf import Ekf3
 from .health import (
     FIXED,
     FLOAT,
     NO_FIX,
-    SINGLE,
     LocalizationHealth,
 )
 from .local_odometry import LocalOdometry
@@ -26,8 +32,6 @@ from .local_odometry import LocalOdometry
 DEFAULT_RTK_VARIANCE = {
     FIXED: 0.0004,
     FLOAT: 0.04,
-    SINGLE: 1.0,
-    NO_FIX: 1.0,
 }
 
 
@@ -39,6 +43,7 @@ class LocalizationNode(Node):
     def __init__(self):
         super().__init__('blueberry_localization')
         self._declare_parameters()
+        self._validate_parameters()
 
         self.map_frame = str(self.get_parameter('map_frame').value)
         self.odom_frame = str(self.get_parameter('odom_frame').value)
@@ -56,6 +61,10 @@ class LocalizationNode(Node):
             self.get_parameter('rtk_min_variance').value)
         self.max_position_jump = float(
             self.get_parameter('max_position_jump').value)
+        self.max_innovation_chi2 = float(
+            self.get_parameter('max_innovation_chi2').value)
+        self.stamped_vel_timeout = float(
+            self.get_parameter('stamped_vel_timeout').value)
         self.min_motion_for_heading_align = float(
             self.get_parameter('min_motion_for_heading_align').value)
         self.cog_min_speed = float(
@@ -110,11 +119,13 @@ class LocalizationNode(Node):
         self.feedback_time: Optional[float] = None
         self.vel_samples = deque()
         self.last_vel_stamp: Optional[float] = None
+        self.last_stamped_time: Optional[float] = None
         self.stamped_vel_active = False
         self.pending_rtk = None
         self.last_fix_type = NO_FIX
         self.last_rtk_stamp: Optional[float] = None
         self.last_jump_time: Optional[float] = None
+        self.latest_antenna: Optional[Tuple[float, float]] = None
         self.heading_anchor: Optional[Tuple[float, float, float]] = None
         self.reacquire_candidate = None
         self.reacquire_count = 0
@@ -149,6 +160,14 @@ class LocalizationNode(Node):
             SetInitialHeading, '/localization/set_initial_heading',
             self.on_set_initial_heading)
 
+        # Reused output messages avoid allocating several ROS objects every
+        # control cycle.
+        self._local_odom_msg = Odometry()
+        self._global_odom_msg = Odometry()
+        self._odom_to_base_tf = TransformStamped()
+        self._map_to_odom_tf = TransformStamped()
+        self._status_msg = LocalizationStatus()
+
         self.period = 1.0 / self.control_rate
         now = self.now_seconds()
         self.last_tick = now
@@ -157,52 +176,91 @@ class LocalizationNode(Node):
             f'blueberry_localization started at {self.control_rate:.1f} Hz')
 
     def _declare_parameters(self):
-        defaults = {
-            'map_frame': ('map', str),
-            'odom_frame': ('odom', str),
-            'base_frame': ('base_link', str),
-            'feedback_vel_topic': ('/feedback_vel', str),
-            'feedback_vel_stamped_topic': ('/feedback_vel_stamped', str),
-            'rtk_topic': ('/rtk/fix', str),
-            'odom_global_topic': ('/odometry/global', str),
-            'odom_local_topic': ('/odometry/local', str),
-            'status_topic': ('/localization/status', str),
-            'gps_x_offset': (0.0, float),
-            'gps_y_offset': (0.0, float),
-            'gps_z_offset': (0.0, float),
-            'initial_yaw': (float('nan'), float),
-            'control_rate': (50.0, float),
-            'vel_deadband': (0.01, float),
-            'k_slip_x': (1.0, float),
-            'k_slip_y': (1.0, float),
-            'k_slip_yaw': (1.0, float),
-            'process_noise_xy': (0.0025, float),
-            'process_noise_yaw': (0.00001, float),
-            'initial_position_variance': (0.25, float),
-            'initial_yaw_variance': (0.0025, float),
-            'rtk_min_variance': (0.0001, float),
-            'max_pose_age': (0.30, float),
-            'max_feedback_age': (0.30, float),
-            'max_position_covariance': (0.05, float),
-            'max_yaw_covariance': (0.01, float),
-            'max_position_jump': (0.40, float),
-            'min_motion_for_heading_align': (0.80, float),
-            'cog_min_baseline': (0.30, float),
-            'cog_max_age': (2.5, float),
-            'cog_max_yaw_change': (0.15, float),
-            'cog_min_speed': (0.05, float),
-            'cog_max_lateral_speed': (0.05, float),
-            'cog_max_yaw_rate': (0.10, float),
-            'cog_rtk_sigma': (0.03, float),
-            'cog_min_variance': (0.0025, float),
-            'transient_hold_duration': (1.5, float),
-            'recovery_stable_duration': (3.0, float),
-            'require_rtk_fixed': (True, bool),
-            'reacquire_confirmations': (3, int),
-            'reacquire_radius': (0.30, float),
-        }
-        for name, (default, kind) in defaults.items():
-            self.declare_parameter(name, default)
+        declare_parameters(self, {
+            'map_frame': 'map',
+            'odom_frame': 'odom',
+            'base_frame': 'base_link',
+            'feedback_vel_topic': '/feedback_vel',
+            'feedback_vel_stamped_topic': '/feedback_vel_stamped',
+            'rtk_topic': '/rtk/fix',
+            'odom_global_topic': '/odometry/global',
+            'odom_local_topic': '/odometry/local',
+            'status_topic': '/localization/status',
+            'gps_x_offset': 0.0,
+            'gps_y_offset': 0.0,
+            'initial_yaw': float('nan'),
+            'control_rate': 50.0,
+            'vel_deadband': 0.01,
+            'k_slip_x': 1.0,
+            'k_slip_y': 1.0,
+            'k_slip_yaw': 1.0,
+            'process_noise_xy': 0.0025,
+            'process_noise_yaw': 0.00001,
+            'initial_position_variance': 0.25,
+            'initial_yaw_variance': 0.0025,
+            'rtk_min_variance': 0.0001,
+            'max_pose_age': 0.30,
+            'max_feedback_age': 0.30,
+            'max_position_covariance': 0.05,
+            'max_yaw_covariance': 0.01,
+            'max_position_jump': 0.40,
+            'max_innovation_chi2': 9.21,
+            'stamped_vel_timeout': 0.2,
+            'min_motion_for_heading_align': 0.80,
+            'cog_min_baseline': 0.30,
+            'cog_max_age': 2.5,
+            'cog_max_yaw_change': 0.15,
+            'cog_min_speed': 0.05,
+            'cog_max_lateral_speed': 0.05,
+            'cog_max_yaw_rate': 0.10,
+            'cog_rtk_sigma': 0.03,
+            'cog_min_variance': 0.0025,
+            'transient_hold_duration': 1.5,
+            'recovery_stable_duration': 3.0,
+            'require_rtk_fixed': True,
+            'reacquire_confirmations': 3,
+            'reacquire_radius': 0.30,
+        })
+
+    def _validate_parameters(self):
+        positive = (
+            'control_rate', 'rtk_min_variance', 'max_pose_age',
+            'max_feedback_age', 'max_position_covariance',
+            'max_yaw_covariance', 'max_position_jump', 'max_innovation_chi2',
+            'stamped_vel_timeout', 'min_motion_for_heading_align',
+            'cog_min_baseline', 'cog_max_age', 'cog_rtk_sigma',
+            'cog_min_variance', 'transient_hold_duration',
+            'recovery_stable_duration', 'reacquire_radius',
+            'initial_position_variance', 'initial_yaw_variance',
+            'k_slip_x', 'k_slip_y', 'k_slip_yaw',
+        )
+        nonnegative = (
+            'vel_deadband', 'process_noise_xy', 'process_noise_yaw',
+            'cog_max_yaw_change', 'cog_min_speed', 'cog_max_lateral_speed',
+            'cog_max_yaw_rate',
+        )
+        for name in positive:
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value <= 0.0:
+                raise RuntimeError(
+                    f'blueberry_localization: parameter {name} must be '
+                    f'finite and > 0 (got {value!r})')
+        for name in nonnegative:
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value < 0.0:
+                raise RuntimeError(
+                    f'blueberry_localization: parameter {name} must be '
+                    f'finite and >= 0 (got {value!r})')
+        for name in ('gps_x_offset', 'gps_y_offset'):
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value):
+                raise RuntimeError(
+                    f'blueberry_localization: parameter {name} must be '
+                    f'finite (got {value!r})')
+        if int(self.get_parameter('reacquire_confirmations').value) < 1:
+            raise RuntimeError(
+                'blueberry_localization: reacquire_confirmations must be '
+                '>= 1')
 
     def now_seconds(self) -> float:
         return self.get_clock().now().nanoseconds / 1e9
@@ -212,23 +270,41 @@ class LocalizationNode(Node):
         self.pending_rtk = msg
 
     def on_feedback(self, msg: Twist):
-        self.latest_velocity = (msg.linear.x, msg.linear.y,
-                                msg.angular.z)
+        velocity = (msg.linear.x, msg.linear.y, msg.angular.z)
+        if not all(math.isfinite(value) for value in velocity):
+            return
+        self.latest_velocity = velocity
         self.feedback_time = self.now_seconds()
 
     def on_feedback_stamped(self, msg: TwistStamped):
         stamp = stamp_seconds(msg.header.stamp)
         velocity = (msg.twist.linear.x, msg.twist.linear.y,
                     msg.twist.angular.z)
+        if not math.isfinite(stamp) or not all(
+                math.isfinite(value) for value in velocity):
+            return
+        now = self.now_seconds()
         self.latest_velocity = velocity
-        self.feedback_time = self.now_seconds()
+        self.feedback_time = now
+        self.last_stamped_time = now
         self.vel_samples.append((stamp, velocity))
         if len(self.vel_samples) > 2000:
             self.vel_samples.popleft()
         self.stamped_vel_active = True
 
-    def take_vel_samples(self):
+    def take_vel_samples(self, now: Optional[float] = None):
         if not self.stamped_vel_active:
+            return None
+        if now is None:
+            now = self.now_seconds()
+        if self.last_stamped_time is None or (
+                now - self.last_stamped_time > self.stamped_vel_timeout):
+            self.stamped_vel_active = False
+            self.last_vel_stamp = None
+            self.vel_samples.clear()
+            self.get_logger().warn(
+                'stamped feedback timed out; falling back to /feedback_vel',
+                throttle_duration_sec=2.0)
             return None
         samples = list(self.vel_samples)
         self.vel_samples.clear()
@@ -265,8 +341,18 @@ class LocalizationNode(Node):
     # -------------------------------------------------------------- integration
     def apply_velocity(self, velocity, dt: float):
         vx, vy, wz = velocity
+        eff_vx, eff_vy, eff_wz = self.local.effective_velocity(vx, vy, wz)
         self.local.integrate(vx, vy, wz, dt)
-        self.ekf.predict(vx, vy, wz, dt, self.q_xy, self.q_yaw)
+        self.ekf.predict(eff_vx, eff_vy, eff_wz, dt,
+                         self.q_xy, self.q_yaw)
+
+    def _reanchor_lever_arm(self):
+        if self.latest_antenna is None:
+            return
+        bx, by = self.base_from_antenna(
+            self.latest_antenna[0], self.latest_antenna[1], self.ekf.psi)
+        if math.isfinite(bx) and math.isfinite(by):
+            self.ekf.set_position(bx, by)
 
     def motion_gate(self) -> bool:
         vx, vy, wz = self.latest_velocity
@@ -295,9 +381,17 @@ class LocalizationNode(Node):
             # filter.  The health monitor keeps the vehicle in DEGRADED for
             # transient_hold_duration before escalating to INVALID.
             return
-        r_xx = float(msg.covariance[0])
-        r_yy = float(msg.covariance[4])
-        r_xy = float(msg.covariance[1])
+        try:
+            r_xx = float(msg.covariance[0])
+            r_yy = float(msg.covariance[4])
+            r_xy = float(msg.covariance[1])
+        except (IndexError, TypeError, ValueError):
+            return
+        if not all(math.isfinite(value) for value in (r_xx, r_yy, r_xy)):
+            self.get_logger().warn(
+                'rejecting RTK fix with non-finite covariance',
+                throttle_duration_sec=2.0)
+            return
         default_variance = DEFAULT_RTK_VARIANCE.get(fix_type, 1.0)
         if r_xx <= 0.0:
             r_xx = default_variance
@@ -307,14 +401,22 @@ class LocalizationNode(Node):
         r_yy = max(r_yy, self.rtk_min_variance)
 
         psi_for_lever = self.ekf.psi if self.heading_initialized else 0.0
-        pred_ax, pred_ay = self.antenna_position(
-            self.ekf.x, self.ekf.y, psi_for_lever)
-        jump = math.hypot(msg.x - pred_ax, msg.y - pred_ay) \
+        z_base = self.base_from_antenna(msg.x, msg.y, psi_for_lever)
+        if not all(math.isfinite(value) for value in z_base):
+            return
+        jump = math.hypot(z_base[0] - self.ekf.x,
+                          z_base[1] - self.ekf.y) \
             if self.local_pose_initialized else 0.0
+        mahalanobis2 = (
+            self.ekf.position_innovation_squared(
+                z_base[0], z_base[1], r_xx, r_yy, r_xy)
+            if self.local_pose_initialized else 0.0)
+        gated = (jump > self.max_position_jump
+                 or mahalanobis2 > self.max_innovation_chi2)
         long_outage = (
             self.last_rtk_stamp is not None
             and now - self.last_rtk_stamp > self.transient_hold_duration)
-        if jump > self.max_position_jump:
+        if gated:
             if long_outage and self.accept_reacquire(msg, now):
                 pass
             else:
@@ -324,7 +426,7 @@ class LocalizationNode(Node):
             self.reacquire_candidate = None
             self.reacquire_count = 0
 
-        z_base = self.base_from_antenna(msg.x, msg.y, psi_for_lever)
+        self.latest_antenna = (float(msg.x), float(msg.y))
         if not self.local_pose_initialized:
             self.ekf.set_pose(
                 z_base[0], z_base[1], self.ekf.psi,
@@ -399,6 +501,7 @@ class LocalizationNode(Node):
             if vx < 0.0:
                 heading += math.pi
             self.ekf.set_heading(heading, self.initial_yaw_var)
+            self._reanchor_lever_arm()
             self.heading_initialized = True
             self.heading_anchor = (msg.x, msg.y, self.local.psi)
             self.cog.reset()
@@ -427,7 +530,7 @@ class LocalizationNode(Node):
         if dt <= 0.0 or dt > 0.5:
             dt = self.period
 
-        samples = self.take_vel_samples()
+        samples = self.take_vel_samples(now)
         if samples is not None:
             for velocity, sample_dt in samples:
                 self.apply_velocity(velocity, sample_dt)
@@ -473,7 +576,7 @@ class LocalizationNode(Node):
 
     def publish_odometry(self, now: float):
         stamp = self.get_clock().now().to_msg()
-        local = Odometry()
+        local = self._local_odom_msg
         local.header.stamp = stamp
         local.header.frame_id = self.odom_frame
         local.child_frame_id = self.base_frame
@@ -487,7 +590,7 @@ class LocalizationNode(Node):
         local.twist.twist.angular.z = wz
         self.odom_local_pub.publish(local)
 
-        global_msg = Odometry()
+        global_msg = self._global_odom_msg
         global_msg.header.stamp = stamp
         global_msg.header.frame_id = self.map_frame
         global_msg.child_frame_id = self.base_frame
@@ -505,9 +608,7 @@ class LocalizationNode(Node):
         self.publish_transforms(stamp)
 
     def publish_transforms(self, stamp):
-        from geometry_msgs.msg import TransformStamped
-
-        odom_to_base = TransformStamped()
+        odom_to_base = self._odom_to_base_tf
         odom_to_base.header.stamp = stamp
         odom_to_base.header.frame_id = self.odom_frame
         odom_to_base.child_frame_id = self.base_frame
@@ -521,7 +622,7 @@ class LocalizationNode(Node):
 
         yaw_diff = wrap_to_pi(self.ekf.psi - self.local.psi)
         cos_diff, sin_diff = math.cos(yaw_diff), math.sin(yaw_diff)
-        map_to_odom = TransformStamped()
+        map_to_odom = self._map_to_odom_tf
         map_to_odom.header.stamp = stamp
         map_to_odom.header.frame_id = self.map_frame
         map_to_odom.child_frame_id = self.odom_frame
@@ -541,7 +642,7 @@ class LocalizationNode(Node):
 
     def publish_status(self, now: float, state: int, message: str,
                        rtk_age: float):
-        status = LocalizationStatus()
+        status = self._status_msg
         status.header.stamp = self.get_clock().now().to_msg()
         status.header.frame_id = self.map_frame
         status.state = int(state)
@@ -559,8 +660,14 @@ class LocalizationNode(Node):
             response.message = 'yaw must be finite'
             return response
         self.ekf.set_heading(request.yaw, self.initial_yaw_var)
+        self._reanchor_lever_arm()
         self.heading_initialized = True
-        self.heading_anchor = None
+        if self.latest_antenna is not None:
+            self.heading_anchor = (
+                self.latest_antenna[0], self.latest_antenna[1],
+                self.local.psi)
+        else:
+            self.heading_anchor = None
         self.cog.reset()
         self.health.anomaly_start = None
         response.success = True

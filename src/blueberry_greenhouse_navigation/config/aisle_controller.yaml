@@ -1,5 +1,6 @@
 aisle_controller:
   ros__parameters:
+    # Aisle segment control loop.
     control_rate: 20.0
 
     # Velocity envelope.  Every cycle emits exactly one non-zero axis.
@@ -33,6 +34,7 @@ aisle_controller:
     align_confirm_frames: 3
     stop_velocity_threshold: 0.01
     stop_confirm_frames: 2
+    stop_timeout: 3.0
     max_lateral_corrections: 3
     max_goal_retries: 5
     # Reverse travel is forbidden; accept a small forward overshoot.

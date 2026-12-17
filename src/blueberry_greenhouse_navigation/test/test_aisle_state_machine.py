@@ -192,6 +192,81 @@ def test_degraded_localization_caps_speed():
             assert abs(value) <= cap + 1e-9
 
 
+def test_stopping_times_out_without_zero_feedback():
+    machine = AisleStateMachine(AisleParams(stop_timeout=0.2))
+    machine.start(straight_segment())
+    machine.state = SETTLING
+    machine._stop_then = 'goal_check'
+    machine._state_time = 0.0
+    machine.command = (0.3, 0.0, 0.0)
+    output = None
+    for _ in range(20):
+        output = machine.update(0.05, (0.0, 0.0, math.pi / 2.0),
+                                (0.3, 0.0, 0.0), VALID, True)
+        if output.finished:
+            break
+    assert output.finished and not output.success
+    assert output.state == FAILED
+    assert 'stop timeout' in output.message
+
+
+def test_stopping_waits_for_command_and_feedback_zero():
+    params = AisleParams(acc_limit=0.5, stop_velocity_threshold=0.01,
+                         stop_confirm_frames=2)
+    machine = AisleStateMachine(params)
+    machine.start(straight_segment())
+    machine.state = SETTLING
+    machine._stop_then = 'goal_check'
+    machine._state_time = 0.0
+    machine.command = (0.30, 0.0, 0.0)
+
+    output = machine.update(0.05, (0.0, 0.0, math.pi / 2.0),
+                            (0.0, 0.0, 0.0), VALID, True)
+    assert not output.finished
+    assert machine.state == SETTLING
+    assert machine._stop_frames == 0
+
+    for _ in range(20):
+        output = machine.update(0.05, (0.0, 0.0, math.pi / 2.0),
+                                (0.0, 0.0, 0.0), VALID, True)
+        if machine.state != SETTLING:
+            break
+    assert machine.state == 'GOAL_CHECK'
+    assert not output.finished
+
+
+def test_align_requires_feedback_zero_to_confirm():
+    machine = AisleStateMachine(AisleParams())
+    machine.start(straight_segment())
+    machine.state = ALIGN
+    machine._align_then = 'move_x'
+    machine._align_frames = 0
+    pose = (0.0, 0.0, math.pi / 2.0)
+    for _ in range(5):
+        output = machine.update(0.05, pose, (0.0, 0.0, 0.10),
+                                VALID, True)
+        assert output.state == ALIGN
+        assert machine._align_frames == 0
+    for _ in range(3):
+        output = machine.update(0.05, pose, (0.0, 0.0, 0.0),
+                                VALID, True)
+    assert output.state != ALIGN
+
+
+@pytest.mark.parametrize('kwargs', [
+    {'vx_max': 0.0},
+    {'vx_max': float('nan')},
+    {'stop_timeout': -1.0},
+    {'vx_min': 0.5, 'vx_max': 0.3},
+    {'degraded_speed_scale': 1.5},
+    {'align_confirm_frames': 0},
+    {'max_lateral_corrections': -1},
+])
+def test_aisle_params_validation(kwargs):
+    with pytest.raises(ValueError):
+        AisleStateMachine(AisleParams(**kwargs))
+
+
 def test_lateral_correction_limit_is_enforced():
     machine = AisleStateMachine(AisleParams())
     machine.start(straight_segment(start=(0.0, 0.0), goal=(0.0, 10.0),

@@ -1,21 +1,47 @@
 """ROS 2 service wrapper around the topology planner."""
 
+from geometry_msgs.msg import Point
 import rclpy
 from rclpy.node import Node
 
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
 from blueberry_greenhouse_navigation.map.map_model import load_map
+from blueberry_navigation_interfaces.msg import PathSegment
 from blueberry_navigation_interfaces.srv import PlanPath
 
-from .planner import PlanningError, TopologyPlanner
+from .planner import PlanningError, PlannedSegment, TopologyPlanner
+
+
+def to_path_segment(segment: PlannedSegment) -> PathSegment:
+    """Convert a ROS-free planned segment to its ROS message form."""
+    message = PathSegment()
+    message.segment_id = segment.segment_id
+    message.segment_type = int(segment.segment_type)
+    message.corridor_id = segment.corridor_id
+    message.start_node = segment.start_node
+    message.goal_node = segment.goal_node
+    message.start_position = Point(
+        x=float(segment.start_position[0]),
+        y=float(segment.start_position[1]), z=0.0)
+    message.goal_position = Point(
+        x=float(segment.goal_position[0]),
+        y=float(segment.goal_position[1]), z=0.0)
+    message.target_heading = float(segment.target_heading)
+    message.expected_length = float(segment.expected_length)
+    return message
 
 
 class GlobalPlannerNode(Node):
     def __init__(self):
         super().__init__('global_planner')
-        self.declare_parameter('map_file', '')
-        self.declare_parameter('robot_half_width', 0.26)
-        self.declare_parameter('robot_half_length', 0.35)
-        self.declare_parameter('aisle_start_clearance', 0.05)
+        declare_parameters(self, {
+            'map_file': '',
+            'robot_half_width': 0.26,
+            'robot_half_length': 0.35,
+            'aisle_start_clearance': 0.05,
+        })
 
         map_file = str(self.get_parameter('map_file').value)
         if not map_file:
@@ -52,7 +78,7 @@ class GlobalPlannerNode(Node):
 
         response.success = True
         response.message = f'{len(segments)} segment(s)'
-        response.segments = segments
+        response.segments = [to_path_segment(segment) for segment in segments]
         return response
 
 

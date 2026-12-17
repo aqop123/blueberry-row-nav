@@ -8,10 +8,13 @@ base velocity and localization health, and publishes the returned twist.
 import math
 from dataclasses import dataclass
 
-VALID = 0
-DEGRADED = 1
-RECOVERING = 2
-INVALID = 3
+from blueberry_greenhouse_navigation.common.constants import (
+    DEGRADED,
+    INVALID,
+    RECOVERING,
+    VALID,
+)
+from blueberry_greenhouse_navigation.common.geometry import clamp, wrap_to_pi
 
 IDLE = 'IDLE'
 CHECK_LOCALIZATION = 'CHECK_LOCALIZATION'
@@ -22,7 +25,6 @@ MOVE_X = 'MOVE_X'
 AXIS_SWITCH_Y = 'AXIS_SWITCH_Y'
 CORRECT_Y = 'CORRECT_Y'
 SETTLING = 'SETTLING'
-STOPPING = SETTLING
 GOAL_CHECK = 'GOAL_CHECK'
 SUCCEEDED = 'SUCCEEDED'
 FAILED = 'FAILED'
@@ -33,14 +35,6 @@ MODE_MOVE = 2
 MODE_CORRECT = 3
 MODE_SETTLE = 4
 MODE_SAFETY_STOP = 5
-
-
-def wrap_to_pi(angle: float) -> float:
-    return math.atan2(math.sin(angle), math.cos(angle))
-
-
-def clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
 
 
 @dataclass
@@ -67,10 +61,61 @@ class AisleParams:
     align_confirm_frames: int = 3
     stop_velocity_threshold: float = 0.01
     stop_confirm_frames: int = 2
+    stop_timeout: float = 3.0
     max_lateral_corrections: int = 3
     max_goal_retries: int = 5
     max_overshoot_tolerance: float = 0.30
     degraded_speed_scale: float = 0.50
+
+    def validate(self):
+        positive = (
+            'vx_max', 'vy_max', 'wz_max', 'acc_limit', 'decel_x',
+            'position_tolerance', 'lateral_tolerance', 'yaw_tolerance',
+            'realign_yaw_thresh', 'axis_switch_timeout',
+            'stop_timeout', 'degraded_speed_scale',
+        )
+        nonnegative = (
+            'vx_min', 'vy_min', 'wz_min', 'kp_yaw', 'kd_yaw', 'kp_x',
+            'kp_y', 'axis_switch_move_thresh', 'stop_velocity_threshold',
+            'max_overshoot_tolerance',
+        )
+        positive_int = (
+            'axis_switch_confirm_frames', 'align_confirm_frames',
+            'stop_confirm_frames',
+        )
+        nonnegative_int = ('max_lateral_corrections', 'max_goal_retries')
+        for name in positive:
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or value <= 0.0:
+                raise ValueError(
+                    f'AisleParams.{name} must be finite and > 0 '
+                    f'(got {value!r})')
+        for name in nonnegative:
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or value < 0.0:
+                raise ValueError(
+                    f'AisleParams.{name} must be finite and >= 0 '
+                    f'(got {value!r})')
+        for name in positive_int:
+            if int(getattr(self, name)) < 1:
+                raise ValueError(
+                    f'AisleParams.{name} must be >= 1 '
+                    f'(got {getattr(self, name)!r})')
+        for name in nonnegative_int:
+            if int(getattr(self, name)) < 0:
+                raise ValueError(
+                    f'AisleParams.{name} must be >= 0 '
+                    f'(got {getattr(self, name)!r})')
+        if self.vx_min > self.vx_max:
+            raise ValueError('AisleParams.vx_min must be <= vx_max')
+        if self.vy_min > self.vy_max:
+            raise ValueError('AisleParams.vy_min must be <= vy_max')
+        if self.wz_min > self.wz_max:
+            raise ValueError('AisleParams.wz_min must be <= wz_max')
+        if self.degraded_speed_scale > 1.0:
+            raise ValueError(
+                'AisleParams.degraded_speed_scale must be in (0, 1]')
+        return self
 
 
 @dataclass
@@ -104,7 +149,7 @@ class AisleStateMachine:
     """Implements the state chart of design document section 8.2."""
 
     def __init__(self, params: AisleParams = None):
-        self.params = params or AisleParams()
+        self.params = (params or AisleParams()).validate()
         self.state = IDLE
         self.segment = None
         self.align_only = False
@@ -112,6 +157,17 @@ class AisleStateMachine:
         self.command = (0.0, 0.0, 0.0)
         self._theta_path = 0.0
         self._length = 0.0
+        self._handlers = {
+            CHECK_LOCALIZATION: self._check_localization,
+            AXIS_SWITCH_Z: self._axis_switch,
+            AXIS_SWITCH_X: self._axis_switch,
+            AXIS_SWITCH_Y: self._axis_switch,
+            ALIGN: self._align,
+            MOVE_X: self._move_x,
+            CORRECT_Y: self._correct_y,
+            SETTLING: self._stopping,
+            GOAL_CHECK: self._goal_check,
+        }
         self._reset_task()
 
     # ------------------------------------------------------------------ setup
@@ -139,6 +195,7 @@ class AisleStateMachine:
         self._align_frames = 0
         self._confirm_frames = 0
         self._stop_frames = 0
+        self._stop_then = 'goal_check'
         self._align_then = 'move_x'
         self._switch_axis = None
         self._switch_target = None
@@ -163,21 +220,11 @@ class AisleStateMachine:
 
         if self.state != CHECK_LOCALIZATION:
             if int(loc_state) >= RECOVERING or not heading_initialized:
-                return self._fail(
+                return self.fail(
                     'localization unavailable during aisle navigation')
 
-        handler = {
-            CHECK_LOCALIZATION: self._check_localization,
-            AXIS_SWITCH_Z: self._axis_switch,
-            AXIS_SWITCH_X: self._axis_switch,
-            AXIS_SWITCH_Y: self._axis_switch,
-            ALIGN: self._align,
-            MOVE_X: self._move_x,
-            CORRECT_Y: self._correct_y,
-            SETTLING: self._stopping,
-            GOAL_CHECK: self._goal_check,
-        }[self.state]
-        return handler(dt, pose, feedback, loc_state, heading_initialized)
+        return self._handlers[self.state](
+            dt, pose, feedback, loc_state, heading_initialized)
 
     def _compute_errors(self, pose):
         x, y, psi = pose
@@ -195,16 +242,16 @@ class AisleStateMachine:
     # ---------------------------------------------------------------- states
     def _check_localization(self, dt, pose, feedback, loc_state, heading):
         if int(loc_state) >= RECOVERING:
-            return self._fail('localization is not VALID/DEGRADED')
+            return self.fail('localization is not VALID/DEGRADED')
         if not heading:
-            return self._fail('single-antenna heading is not initialized')
+            return self.fail('single-antenna heading is not initialized')
         self.message = 'aligning heading'
         return self._begin_axis_switch('Z', 'ALIGN', self._sign(self.e_psi))
 
     def _axis_switch(self, dt, pose, feedback, loc_state, heading):
         p = self.params
         if self._state_time > p.axis_switch_timeout:
-            return self._fail(
+            return self.fail(
                 f'axis switch {self._switch_axis} timed out')
         command = [0.0, 0.0, 0.0]
         index = {'X': 0, 'Y': 1, 'Z': 2}[self._switch_axis]
@@ -252,8 +299,12 @@ class AisleStateMachine:
     def _align(self, dt, pose, feedback, loc_state, heading):
         p = self.params
         if abs(self.e_psi) <= p.yaw_tolerance:
-            self._align_frames += 1
             self.command = (0.0, 0.0, 0.0)
+            if all(abs(float(value)) <= p.stop_velocity_threshold
+                   for value in feedback):
+                self._align_frames += 1
+            else:
+                self._align_frames = 0
             if self._align_frames >= p.align_confirm_frames:
                 self._align_frames = 0
                 if self.align_only:
@@ -283,7 +334,7 @@ class AisleStateMachine:
                 'goal_check', dt, pose, feedback, loc_state, heading)
         if abs(self.e_y) > p.lateral_tolerance:
             if self._corrections >= p.max_lateral_corrections:
-                return self._fail('too many lateral corrections')
+                return self.fail('too many lateral corrections')
             self.message = 'lateral error exceeded; stopping to correct'
             return self._begin_stopping(
                 'correct_y', dt, pose, feedback, loc_state, heading)
@@ -337,14 +388,21 @@ class AisleStateMachine:
 
     def _stopping(self, dt, pose, feedback, loc_state, heading):
         p = self.params
+        if self._state_time > p.stop_timeout:
+            return self.fail('stop timeout')
         vx, vy, wz = self.command
         delta = p.acc_limit * max(dt, 1e-3)
         vx = _approach_zero(vx, delta)
         vy = _approach_zero(vy, delta)
         wz = _approach_zero(wz, delta)
         self.command = (vx, vy, wz)
-        if not any(abs(value) > p.stop_velocity_threshold
-                   for value in feedback):
+        command_zero = all(
+            abs(value) <= p.stop_velocity_threshold
+            for value in self.command)
+        feedback_zero = all(
+            abs(float(value)) <= p.stop_velocity_threshold
+            for value in feedback)
+        if command_zero and feedback_zero:
             self._stop_frames += 1
         else:
             self._stop_frames = 0
@@ -367,7 +425,7 @@ class AisleStateMachine:
                                            self._sign(self.e_psi))
         if target == 'move_x':
             return self._begin_axis_switch('X', 'MOVE_X', 1.0)
-        return self._fail(f'unknown stop target {target!r}')
+        return self.fail(f'unknown stop target {target!r}')
 
     def _goal_check(self, dt, pose, feedback, loc_state, heading):
         p = self.params
@@ -376,13 +434,13 @@ class AisleStateMachine:
                 return self._succeed('heading aligned')
             self._goal_retries += 1
             if self._goal_retries > p.max_goal_retries:
-                return self._fail('failed to align heading in place')
+                return self.fail('failed to align heading in place')
             self._align_then = 'finish'
             return self._begin_axis_switch('Z', 'ALIGN',
                                            self._sign(self.e_psi))
 
         if self.e_rem < -p.max_overshoot_tolerance:
-            return self._fail(
+            return self.fail(
                 f'overshot segment goal by {-self.e_rem:.2f} m')
         # Reverse travel is forbidden, so a small overshoot is accepted as
         # arrival instead of trying to drive backwards.
@@ -394,10 +452,10 @@ class AisleStateMachine:
 
         self._goal_retries += 1
         if self._goal_retries > p.max_goal_retries:
-            return self._fail('goal check failed after repeated retries')
+            return self.fail('goal check failed after repeated retries')
         if abs(self.e_y) > p.lateral_tolerance:
             if self._corrections >= p.max_lateral_corrections:
-                return self._fail('too many lateral corrections')
+                return self.fail('too many lateral corrections')
             return self._begin_axis_switch(
                 'Y', 'CORRECT_Y', -self._sign(self.e_y))
         if abs(self.e_psi) > p.yaw_tolerance:
@@ -416,7 +474,7 @@ class AisleStateMachine:
     def _sign(self, value: float) -> float:
         return 1.0 if value >= 0.0 else -1.0
 
-    def _fail(self, message):
+    def fail(self, message):
         self.state = FAILED
         self.message = message
         self.command = (0.0, 0.0, 0.0)

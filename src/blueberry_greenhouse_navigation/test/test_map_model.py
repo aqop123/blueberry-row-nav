@@ -103,3 +103,28 @@ def test_only_two_aisles_allowed():
 def test_wrap_to_pi():
     assert wrap_to_pi(3.0 * math.pi) == pytest.approx(math.pi)
     assert wrap_to_pi(-3.0 * math.pi) == pytest.approx(-math.pi)
+
+
+def test_map_has_no_source_field_and_caches_geometry():
+    greenhouse = parse_map(base_map())
+    assert not hasattr(greenhouse, 'source')
+    aisle = greenhouse.aisles['aisle_A']
+    assert aisle.unit is aisle.unit
+    assert aisle.normal is aisle.normal
+    assert aisle.length is aisle.length
+    assert greenhouse.row_order() == ['row_01', 'row_02']
+    assert '_row_ids' in greenhouse.__dict__
+    assert greenhouse.nodes()
+    assert '_node_lookup' in greenhouse.__dict__
+    assert '_node_positions' in greenhouse.__dict__
+    assert greenhouse.aisle_edges()
+    assert '_aisle_edges' in greenhouse.__dict__
+
+
+def test_row_edges_cache_tracks_traversable_changes():
+    greenhouse = parse_map(base_map())
+    assert len(greenhouse.row_edges()) == 1
+    greenhouse.rows['row_02'].traversable = True
+    assert len(greenhouse.row_edges()) == 2
+    greenhouse.rows['row_02'].traversable = False
+    assert len(greenhouse.row_edges()) == 1

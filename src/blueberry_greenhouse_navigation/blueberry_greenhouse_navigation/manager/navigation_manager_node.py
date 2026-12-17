@@ -1,17 +1,46 @@
 """Global greenhouse task manager and action orchestration."""
 
-import json
 import math
+import threading
 import time
 
 from geometry_msgs.msg import Point, Pose2D, PoseStamped, Twist
 from nav_msgs.msg import Odometry
 import rclpy
-from rclpy.action import ActionClient, ActionServer
+from rclpy.action import ActionClient, ActionServer, GoalResponse
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_msgs.msg import String
 
+from blueberry_greenhouse_navigation.common.constants import (
+    DEGRADED,
+    IDLE_SOURCE,
+    INVALID,
+    MANAGER_STATE_ALIGN,
+    MANAGER_STATE_CHECK_LOCALIZATION,
+    MANAGER_STATE_DISPATCH_SEGMENT,
+    MANAGER_STATE_EXECUTE_AISLE_NAV,
+    MANAGER_STATE_EXECUTE_ROW_NAV,
+    MANAGER_STATE_GLOBAL_PLAN,
+    MANAGER_STATE_ROW_LOCAL,
+    MANAGER_STATE_ROW_LOCAL_DONE,
+    MANAGER_STATE_SEGMENT_COMPLETED,
+    MANAGER_STATE_TURN_TO_ROW,
+    NAV_IDLE,
+    NAV_SAFETY_STOP,
+    REASON_GOAL_REACHED,
+    REASON_ZERO_GOAL,
+)
+from blueberry_greenhouse_navigation.common.geometry import (
+    yaw_from_quaternion,
+    yaw_to_quaternion_z_w,
+)
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
+from blueberry_greenhouse_navigation.common.status_message import (
+    parse_navigation_status,
+)
 from blueberry_greenhouse_navigation.map.map_model import load_map
 from blueberry_navigation_interfaces.action import (
     FollowSegment,
@@ -36,12 +65,7 @@ from .manager_core import (
     derive_entry_side,
     derive_final_node,
     row_local_goal_valid,
-    yaw_to_quaternion_z_w,
 )
-
-DEGRADED = 1
-RECOVERING = 2
-INVALID = 3
 
 
 class TaskCanceled(Exception):
@@ -56,6 +80,7 @@ class NavigationManagerNode(Node):
     def __init__(self):
         super().__init__('navigation_manager')
         self._declare_parameters()
+        self._validate_parameters()
 
         map_file = str(self.get_parameter('map_file').value)
         if not map_file:
@@ -67,15 +92,20 @@ class NavigationManagerNode(Node):
         self.loc_state = INVALID
         self.heading_initialized = False
         self.feedback = (0.0, 0.0, 0.0)
+        self.feedback_time = None
         self.nav_state = ''
         self.nav_reason = ''
         self.nav_seq = 0
+        self._nav_event = threading.Event()
+        self._feedback_event = threading.Event()
+        self._localization_event = threading.Event()
 
+        self._goal_lock = threading.Lock()
         self._busy = False
         self._task_handle = None
         self._active_child = None
         self._tracker = None
-        self._state = 'IDLE'
+        self._state = NAV_IDLE
         self._segment_id = ''
 
         self.create_subscription(
@@ -100,25 +130,44 @@ class NavigationManagerNode(Node):
             PoseStamped, '/custom_goal', 10)
         self.action_server = ActionServer(
             self, GreenhouseNavigate, '/greenhouse_navigate',
-            self.execute_goal)
+            execute_callback=self.execute_goal,
+            goal_callback=self._goal_callback)
         self.get_logger().info(
             f'navigation_manager ready: {len(self.map.rows)} rows')
 
     def _declare_parameters(self):
-        defaults = {
-            'map_file': ('', str),
-            'localization_timeout': (10.0, float),
-            'pose_timeout': (0.50, float),
-            'service_timeout': (5.0, float),
-            'align_timeout': (30.0, float),
-            'stop_timeout': (3.0, float),
-            'min_speed_for_timeout': (0.05, float),
-            'row_local_timeout': (60.0, float),
-            'row_goal_accept_timeout': (5.0, float),
-            'row_local_release_delay': (0.3, float),
-        }
-        for name, (default, kind) in defaults.items():
-            self.declare_parameter(name, default)
+        declare_parameters(self, {
+            'map_file': '',
+            'localization_timeout': 10.0,
+            'pose_timeout': 0.50,
+            'service_timeout': 5.0,
+            'align_timeout': 30.0,
+            'stop_timeout': 3.0,
+            'min_speed_for_timeout': 0.05,
+            'row_local_timeout': 60.0,
+            'row_goal_accept_timeout': 5.0,
+            'row_local_release_delay': 0.3,
+            'feedback_timeout': 0.50,
+        })
+
+    def _validate_parameters(self):
+        positive = (
+            'localization_timeout', 'pose_timeout', 'service_timeout',
+            'align_timeout', 'stop_timeout', 'min_speed_for_timeout',
+            'row_local_timeout', 'row_goal_accept_timeout',
+            'feedback_timeout',
+        )
+        for name in positive:
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value <= 0.0:
+                raise RuntimeError(
+                    f'navigation_manager: parameter {name} must be finite '
+                    f'and > 0 (got {value!r})')
+        delay = float(self.get_parameter('row_local_release_delay').value)
+        if not math.isfinite(delay) or delay < 0.0:
+            raise RuntimeError(
+                'navigation_manager: row_local_release_delay must be finite '
+                f'and >= 0 (got {delay!r})')
 
     def now_seconds(self) -> float:
         return self.get_clock().now().nanoseconds / 1e9
@@ -126,42 +175,41 @@ class NavigationManagerNode(Node):
     # ---------------------------------------------------------------- inputs
     def on_odometry(self, msg: Odometry):
         pose = msg.pose.pose
-        q = pose.orientation
-        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
-                         1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        yaw = yaw_from_quaternion(pose.orientation)
         self.pose = (pose.position.x, pose.position.y, yaw)
         self.pose_time = time.monotonic()
+        self._localization_event.set()
 
     def on_localization(self, msg: LocalizationStatus):
         self.loc_state = int(msg.state)
         self.heading_initialized = bool(msg.heading_initialized)
+        self._localization_event.set()
 
     def on_feedback(self, msg: Twist):
         self.feedback = (msg.linear.x, msg.linear.y, msg.angular.z)
+        self.feedback_time = time.monotonic()
+        self._feedback_event.set()
 
     def on_nav_state(self, msg: String):
-        try:
-            data = json.loads(msg.data)
-        except (TypeError, ValueError):
+        status = parse_navigation_status(msg.data, self.nav_seq)
+        if status is None:
             return
-        if not isinstance(data, dict):
-            return
-        self.nav_state = str(data.get('state', ''))
-        self.nav_reason = str(data.get('reason', ''))
-        try:
-            self.nav_seq = int(data.get('goal_seq', self.nav_seq))
-        except (TypeError, ValueError):
-            pass
+        self.nav_state = status.state
+        self.nav_reason = status.reason
+        self.nav_seq = status.goal_seq
+        self._nav_event.set()
 
     # ---------------------------------------------------------------- action
+    def _goal_callback(self, goal_request):
+        with self._goal_lock:
+            if self._busy:
+                self.get_logger().warn(
+                    'rejecting concurrent greenhouse navigate goal')
+                return GoalResponse.REJECT
+            self._busy = True
+            return GoalResponse.ACCEPT
+
     def execute_goal(self, goal_handle):
-        if self._busy:
-            result = GreenhouseNavigate.Result()
-            result.success = False
-            result.message = 'another greenhouse task is already running'
-            goal_handle.abort()
-            return result
-        self._busy = True
         self._task_handle = goal_handle
         try:
             return self._run_task(goal_handle)
@@ -173,7 +221,8 @@ class NavigationManagerNode(Node):
             self.get_logger().error(f'unexpected manager error: {exc}')
             return self._finish_failure(goal_handle, f'internal error: {exc}')
         finally:
-            self._busy = False
+            with self._goal_lock:
+                self._busy = False
             self._task_handle = None
             self._active_child = None
 
@@ -191,11 +240,13 @@ class NavigationManagerNode(Node):
         if task_mode not in (ARRIVE_AT_ENTRY, TRAVERSE_ROW):
             raise TaskFailed(f'unknown task mode: {task_mode}')
 
-        self._publish_feedback(goal_handle, 'CHECK_LOCALIZATION', '', 0.0)
+        self._publish_feedback(
+            goal_handle, MANAGER_STATE_CHECK_LOCALIZATION, '', 0.0)
         self._check_localization()
         pose = self.pose
 
-        self._publish_feedback(goal_handle, 'GLOBAL_PLAN', '', 0.0)
+        self._publish_feedback(
+            goal_handle, MANAGER_STATE_GLOBAL_PLAN, '', 0.0)
         segments = self._plan(pose, row_id, entry_side, task_mode)
         tracker = TaskTracker(segments)
         self._tracker = tracker
@@ -207,28 +258,28 @@ class NavigationManagerNode(Node):
             segment = tracker.current()
             self._segment_id = str(segment.segment_id)
             self._publish_feedback(
-                goal_handle, 'DISPATCH_SEGMENT', self._segment_id,
-                tracker.overall_progress)
+                goal_handle, MANAGER_STATE_DISPATCH_SEGMENT,
+                self._segment_id, tracker.overall_progress)
             if int(segment.segment_type) == PathSegment.AISLE_SEGMENT:
                 self._publish_feedback(
-                    goal_handle, 'EXECUTE_AISLE_NAV', self._segment_id,
-                    tracker.overall_progress)
+                    goal_handle, MANAGER_STATE_EXECUTE_AISLE_NAV,
+                    self._segment_id, tracker.overall_progress)
                 self._execute_aisle(goal_handle, segment, tracker)
             else:
                 self._execute_row(goal_handle, segment, tracker)
             self._publish_feedback(
-                goal_handle, 'SEGMENT_COMPLETED', self._segment_id,
-                tracker.overall_progress)
+                goal_handle, MANAGER_STATE_SEGMENT_COMPLETED,
+                self._segment_id, tracker.overall_progress)
             tracker.complete_segment()
 
         if task_mode == ARRIVE_AT_ENTRY:
             self._publish_feedback(
-                goal_handle, 'TURN_TO_ROW', self._segment_id,
+                goal_handle, MANAGER_STATE_TURN_TO_ROW, self._segment_id,
                 tracker.overall_progress)
             heading = self.map.rows[row_id].heading(entry_side)
             self._align_to(goal_handle, heading, 'final_entry_align')
 
-        self._select_source(255)
+        self._select_source(IDLE_SOURCE)
         result = GreenhouseNavigate.Result()
         result.success = True
         result.message = 'navigation completed'
@@ -250,11 +301,15 @@ class NavigationManagerNode(Node):
             goal_handle.abort()
             return result
 
-        self._segment_id = 'ROW_LOCAL'
-        self._publish_feedback(goal_handle, 'ROW_LOCAL', 'ROW_LOCAL', 0.0)
+        self._segment_id = MANAGER_STATE_ROW_LOCAL
+        self._publish_feedback(
+            goal_handle, MANAGER_STATE_ROW_LOCAL,
+            MANAGER_STATE_ROW_LOCAL, 0.0)
         try:
             self._select_source(MotionCommand.ROW_NAV)
-            self._wait_zero_feedback(1.0)
+            if not self._wait_zero_feedback(1.0):
+                raise TaskFailed(
+                    'feedback did not reach zero before row-local goal')
             sequence = self.nav_seq
             self._publish_row_goal(local_goal)
             if not self._wait_row_goal_sequence(sequence):
@@ -262,12 +317,16 @@ class NavigationManagerNode(Node):
 
             deadline = time.monotonic() + float(
                 self.get_parameter('row_local_timeout').value)
+            event = self._nav_event
             while rclpy.ok():
+                event.clear()
                 self._raise_if_canceled()
-                if self.nav_seq > sequence and self.nav_state == 'IDLE' \
-                        and self.nav_reason in ('GOAL_REACHED', 'ZERO_GOAL'):
+                if self.nav_seq > sequence and self.nav_state == NAV_IDLE \
+                        and self.nav_reason in (REASON_GOAL_REACHED,
+                                                REASON_ZERO_GOAL):
                     self._publish_feedback(
-                        goal_handle, 'ROW_LOCAL_DONE', 'ROW_LOCAL', 1.0)
+                        goal_handle, MANAGER_STATE_ROW_LOCAL_DONE,
+                        MANAGER_STATE_ROW_LOCAL, 1.0)
                     result = GreenhouseNavigate.Result()
                     result.success = True
                     result.message = 'row-local goal reached'
@@ -275,20 +334,21 @@ class NavigationManagerNode(Node):
                     goal_handle.succeed()
                     self.get_logger().info('row-local goal reached')
                     return result
-                if self.nav_state == 'SAFETY_STOP':
+                if self.nav_state == NAV_SAFETY_STOP:
                     raise TaskFailed(
                         f'row navigation stopped: '
                         f'{self.nav_reason or "unknown reason"}')
-                if time.monotonic() > deadline:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0.0:
                     raise TaskFailed('row-local goal timed out')
-                time.sleep(0.02)
+                event.wait(min(remaining, 0.05))
             raise TaskFailed('ros shutdown during row-local navigation')
         finally:
             delay = float(self.get_parameter('row_local_release_delay').value)
             if delay > 0.0:
                 time.sleep(delay)
             try:
-                self._select_source(255)
+                self._select_source(IDLE_SOURCE)
             except TaskFailed as exc:
                 self.get_logger().warn(f'could not release ROW_NAV: {exc}')
 
@@ -309,19 +369,38 @@ class NavigationManagerNode(Node):
     def _wait_row_goal_sequence(self, sequence: int):
         deadline = time.monotonic() + float(
             self.get_parameter('row_goal_accept_timeout').value)
-        while rclpy.ok() and time.monotonic() < deadline:
+        event = self._nav_event
+        while rclpy.ok():
+            event.clear()
             self._raise_if_canceled()
             if self.nav_seq > sequence:
                 return True
-            time.sleep(0.02)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            event.wait(min(remaining, 0.05))
         return False
+
+    def _feedback_is_zero_and_fresh(self) -> bool:
+        if self.feedback_time is None:
+            return False
+        feedback_timeout = float(
+            self.get_parameter('feedback_timeout').value)
+        if time.monotonic() - self.feedback_time > feedback_timeout:
+            return False
+        return all(abs(value) <= 0.01 for value in self.feedback)
 
     def _wait_zero_feedback(self, timeout: float):
         deadline = time.monotonic() + max(0.0, timeout)
-        while rclpy.ok() and time.monotonic() < deadline:
-            if all(abs(value) <= 0.01 for value in self.feedback):
+        event = self._feedback_event
+        while rclpy.ok():
+            event.clear()
+            if self._feedback_is_zero_and_fresh():
                 return True
-            time.sleep(0.02)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            event.wait(min(remaining, 0.05))
         return False
 
     # ---------------------------------------------------------------- phases
@@ -329,7 +408,9 @@ class NavigationManagerNode(Node):
         deadline = time.monotonic() + float(
             self.get_parameter('localization_timeout').value)
         pose_timeout = float(self.get_parameter('pose_timeout').value)
+        event = self._localization_event
         while True:
+            event.clear()
             self._raise_if_canceled()
             fresh = (
                 self.pose is not None and self.pose_time is not None
@@ -345,12 +426,13 @@ class NavigationManagerNode(Node):
                     and not self.heading_initialized:
                 raise TaskFailed(
                     'localization INVALID and heading not initialized')
-            if time.monotonic() > deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
                 raise TaskFailed(
                     f'localization not ready (state={self.loc_state})')
             if not rclpy.ok():
                 raise TaskCanceled()
-            time.sleep(0.05)
+            event.wait(min(remaining, 0.05))
 
     def _check_localization(self):
         self._wait_localization_ready()
@@ -377,7 +459,7 @@ class NavigationManagerNode(Node):
         # After a row with a transient RTK outage the task must wait for a
         # healthy fix before re-entering the public aisle.
         self._wait_localization_ready()
-        self._select_source(3)  # MotionCommand.GLOBAL_AISLE
+        self._select_source(MotionCommand.GLOBAL_AISLE)
         timeout = self._segment_timeout(float(segment.expected_length))
         result = self._send_follow_segment(
             goal_handle, segment, False, timeout, tracker)
@@ -393,28 +475,28 @@ class NavigationManagerNode(Node):
                 f'cannot derive row entry side from {segment.start_node}')
 
         self._publish_feedback(
-            goal_handle, 'TURN_TO_ROW', str(segment.segment_id),
+            goal_handle, MANAGER_STATE_TURN_TO_ROW, str(segment.segment_id),
             tracker.overall_progress)
         self._align_to(goal_handle, float(segment.target_heading),
                        str(segment.segment_id))
 
-        self._select_source(2)  # MotionCommand.ROW_NAV
+        self._select_source(MotionCommand.ROW_NAV)
         self._publish_feedback(
-            goal_handle, 'EXECUTE_ROW_NAV', str(segment.segment_id),
-            tracker.overall_progress)
+            goal_handle, MANAGER_STATE_EXECUTE_ROW_NAV,
+            str(segment.segment_id), tracker.overall_progress)
         goal = TraverseRow.Goal()
         goal.row_id = str(segment.corridor_id)
         goal.entry_side = entry_side
         timeout = self._segment_timeout(float(segment.expected_length))
         result = self._send_action(
-            self.row_client, goal, timeout, tracker)
+            goal_handle, self.row_client, goal, timeout, tracker)
         if not result.success:
             raise TaskFailed(
                 f'row segment {segment.segment_id} failed: {result.message}')
 
     def _align_to(self, goal_handle, heading, segment_id):
         self._wait_localization_ready()
-        self._select_source(3)
+        self._select_source(MotionCommand.GLOBAL_AISLE)
         pose = self.pose if self.pose is not None else (0.0, 0.0, 0.0)
         segment = PathSegment()
         segment.segment_id = f'align:{segment_id}'
@@ -439,10 +521,11 @@ class NavigationManagerNode(Node):
         goal.segment = segment
         goal.align_only = bool(align_only)
         return self._send_action(
-            self.aisle_client, goal, timeout, tracker,
+            goal_handle, self.aisle_client, goal, timeout, tracker,
             align_only=align_only)
 
-    def _send_action(self, client, goal, timeout, tracker, align_only=False):
+    def _send_action(self, goal_handle, client, goal, timeout, tracker,
+                     align_only=False):
         if not client.wait_for_server(
                 timeout_sec=float(self.get_parameter('service_timeout').value)):
             raise TaskFailed(f'{client} action server is not available')
@@ -451,12 +534,11 @@ class NavigationManagerNode(Node):
             progress = getattr(message.feedback, 'progress', 0.0)
             if tracker is not None:
                 tracker.update_child(progress)
-            if self._task_handle is not None:
-                self._publish_feedback(
-                    self._task_handle,
-                    'ALIGN' if align_only else self._state,
-                    self._segment_id,
-                    tracker.overall_progress if tracker is not None else 0.0)
+            self._publish_feedback(
+                goal_handle,
+                MANAGER_STATE_ALIGN if align_only else self._state,
+                self._segment_id,
+                tracker.overall_progress if tracker is not None else 0.0)
 
         future = client.send_goal_async(goal, feedback_callback=on_feedback)
         if not self._wait_future(future, float(
@@ -514,13 +596,19 @@ class NavigationManagerNode(Node):
 
     def _wait_future(self, future, timeout):
         deadline = time.monotonic() + max(0.1, timeout)
+        event = threading.Event()
+        future.add_done_callback(lambda _future: event.set())
         while not future.done():
+            event.clear()
+            if future.done():
+                return True
             self._raise_if_canceled()
             if not rclpy.ok():
                 raise TaskCanceled()
-            if time.monotonic() >= deadline:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
                 return False
-            time.sleep(0.02)
+            event.wait(min(remaining, 0.05))
         return True
 
     def _finish_cancel(self, goal_handle):
@@ -552,12 +640,10 @@ class NavigationManagerNode(Node):
             except Exception:
                 pass
         self._publish_zero_goal()
-        deadline = time.monotonic() + float(
-            self.get_parameter('stop_timeout').value)
-        while time.monotonic() < deadline and rclpy.ok():
-            if all(abs(value) <= 0.01 for value in self.feedback):
-                break
-            time.sleep(0.05)
+        timeout = float(self.get_parameter('stop_timeout').value)
+        if not self._wait_zero_feedback(timeout):
+            self.get_logger().warn(
+                'timed out waiting for fresh zero velocity feedback')
         try:
             self._request_select_idle()
         except Exception as exc:
@@ -565,11 +651,19 @@ class NavigationManagerNode(Node):
 
     def _request_select_idle(self):
         request = SelectMotionSource.Request()
-        request.source = 255
+        request.source = IDLE_SOURCE
         future = self.source_client.call_async(request)
         deadline = time.monotonic() + 2.0
-        while not future.done() and time.monotonic() < deadline:
-            time.sleep(0.02)
+        event = threading.Event()
+        future.add_done_callback(lambda _future: event.set())
+        while not future.done():
+            event.clear()
+            if future.done():
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                break
+            event.wait(min(remaining, 0.05))
 
     def _publish_zero_goal(self):
         goal = PoseStamped()

@@ -32,4 +32,6 @@ row_nav_adapter:
     # Must stay <= row_navigation max_goal_x (top-level launch sets 50.0).
     max_goal_distance: 50.0
     pose_timeout: 0.50
+    feedback_timeout: 0.50
+    # Row-exit supervision / row_navigation handshake loop.
     control_rate: 10.0

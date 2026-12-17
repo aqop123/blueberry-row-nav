@@ -159,6 +159,81 @@ def test_selecting_same_source_is_idempotent(arbiter):
     assert arbiter.active_source == ROW_NAV
 
 
+@pytest.mark.parametrize('twist', [
+    (float('nan'), 0.0, 0.0),
+    (0.0, float('inf'), 0.0),
+    (0.0, 0.0, float('-inf')),
+])
+def test_rejects_non_finite_command(arbiter, twist):
+    activate(arbiter, GLOBAL_AISLE)
+    arbiter.submit(GLOBAL_AISLE, (0.2, 0.0, 0.0), 1.0)
+    accepted, reason = arbiter.submit(GLOBAL_AISLE, twist, 1.1)
+    assert not accepted
+    assert 'non-finite' in reason
+    assert arbiter.rejected_commands == 1
+    command, _ = arbiter.tick(1.2, (0.2, 0.0, 0.0))
+    assert command == ZERO
+
+
+def test_same_source_axis_switch_requires_zero_feedback(arbiter):
+    activate(arbiter, GLOBAL_AISLE)
+    accepted, _ = arbiter.submit(GLOBAL_AISLE, (0.2, 0.0, 0.0), 1.0)
+    assert accepted
+    assert arbiter.active_axis == 0
+
+    accepted, reason = arbiter.submit(GLOBAL_AISLE, (0.0, 0.2, 0.0), 1.1)
+    assert not accepted
+    assert 'axis switch' in reason
+    assert arbiter.pending_axis == 1
+
+    command, _ = arbiter.tick(1.2, (0.2, 0.0, 0.0))
+    assert command == ZERO
+    assert arbiter.pending_axis == 1
+    arbiter.tick(1.3, ZERO)
+    command, _ = arbiter.tick(1.4, ZERO)
+    assert command == ZERO
+    assert arbiter.pending_axis is None
+    assert arbiter.active_axis == 1
+
+    accepted, _ = arbiter.submit(GLOBAL_AISLE, (0.0, 0.2, 0.0), 1.5)
+    assert accepted
+    command, _ = arbiter.tick(1.6, (0.0, 0.2, 0.0))
+    assert command == (0.0, 0.2, 0.0)
+
+
+def test_axis_switch_timeout_latches_safety_stop():
+    arbiter = MotionArbiter(command_timeout=0.25, switch_zero_cycles=2,
+                            switch_timeout=1.0)
+    activate(arbiter, GLOBAL_AISLE)
+    arbiter.submit(GLOBAL_AISLE, (0.2, 0.0, 0.0), 1.0)
+    arbiter.submit(GLOBAL_AISLE, (0.0, 0.2, 0.0), 1.1)
+    command, reason = arbiter.tick(2.2, (0.2, 0.0, 0.0))
+    assert command == ZERO
+    assert arbiter.safety_latched
+    assert 'axis switch timeout' in reason
+    assert arbiter.pending_axis is None
+
+
+def test_source_switch_timeout_latches_safety_stop():
+    arbiter = MotionArbiter(command_timeout=0.25, switch_zero_cycles=2,
+                            switch_timeout=1.0)
+    activate(arbiter, ROW_NAV)
+    arbiter.select_source(GLOBAL_AISLE, 1.1)
+    command, reason = arbiter.tick(2.2, (0.2, 0.0, 0.0))
+    assert command == ZERO
+    assert arbiter.safety_latched
+    assert 'source switch timeout' in reason
+    accepted, _ = arbiter.submit(GLOBAL_AISLE, (0.2, 0.0, 0.0), 2.3)
+    assert not accepted
+
+
+@pytest.mark.parametrize('timeout', [0.0, -1.0, float('nan'),
+                                     float('inf')])
+def test_invalid_switch_timeout_rejected(timeout):
+    with pytest.raises(ValueError):
+        MotionArbiter(switch_timeout=timeout)
+
+
 def test_manual_preempts_autonomous_with_zero_handshake(arbiter):
     activate(arbiter, GLOBAL_AISLE)
     accepted, _ = arbiter.submit(GLOBAL_AISLE, (0.3, 0.0, 0.0), 1.0)

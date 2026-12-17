@@ -1,24 +1,44 @@
 """ROS 2 bridge between the global manager and the legacy row_navigation."""
 
-import json
 import math
+import threading
 import time
 
 from geometry_msgs.msg import Pose2D, PoseStamped, Twist
 from nav_msgs.msg import Odometry
 import rclpy
-from rclpy.action import ActionServer
+from rclpy.action import ActionServer, GoalResponse
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from std_msgs.msg import String
 
+from blueberry_greenhouse_navigation.common.constants import (
+    INVALID,
+    NAV_IDLE,
+    NAV_SAFETY_STOP,
+    REASON_GOAL_REACHED,
+    REASON_ZERO_GOAL,
+    RECOVERING,
+)
+from blueberry_greenhouse_navigation.common.geometry import (
+    wrap_to_pi,
+    yaw_from_quaternion,
+    yaw_to_quaternion_z_w,
+)
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_dataclass_parameters,
+    declare_parameters,
+    load_dataclass_parameters,
+)
+from blueberry_greenhouse_navigation.common.status_message import (
+    decode_json_object,
+    parse_navigation_status,
+)
 from blueberry_greenhouse_navigation.map.map_model import load_map
 from blueberry_navigation_interfaces.action import TraverseRow
 from blueberry_navigation_interfaces.msg import LocalizationStatus
 
 from .row_exit_supervisor import (
-    INVALID,
-    RECOVERING,
     RowExitParams,
     RowExitSpec,
     RowExitSupervisor,
@@ -27,39 +47,23 @@ from .row_exit_supervisor import (
 )
 
 
-def yaw_from_quaternion(quaternion) -> float:
-    x, y, z, w = (quaternion.x, quaternion.y, quaternion.z,
-                  quaternion.w)
-    return math.atan2(2.0 * (w * z + x * y),
-                      1.0 - 2.0 * (y * y + z * z))
-
-
 class RowNavAdapterNode(Node):
     def __init__(self):
         super().__init__('row_nav_adapter')
         self._declare_parameters()
+        self._validate_parameters()
 
         map_file = str(self.get_parameter('map_file').value)
         if not map_file:
             raise RuntimeError('row_nav_adapter: map_file is required')
         self.map = load_map(map_file)
-        self.exit_params = RowExitParams(
-            row_exit_margin=float(
-                self.get_parameter('row_exit_margin').value),
-            exit_arrival_tol=float(
-                self.get_parameter('exit_arrival_tol').value),
-            aisle_capture_tol=float(
-                self.get_parameter('aisle_capture_tol').value),
-            max_exit_overshoot=float(
-                self.get_parameter('max_exit_overshoot').value),
-            max_row_lateral=float(
-                self.get_parameter('max_row_lateral').value),
-            stop_velocity_threshold=float(
-                self.get_parameter('stop_velocity_threshold').value),
-            stop_confirm_frames=int(
-                self.get_parameter('stop_confirm_frames').value),
-            stop_timeout=float(
-                self.get_parameter('stop_timeout').value))
+        try:
+            self.exit_params = load_dataclass_parameters(
+                self, RowExitParams).validate()
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(
+                f'row_nav_adapter: invalid parameter configuration: {exc}'
+            ) from exc
 
         self.pose = None
         self.pose_time = None
@@ -71,6 +75,11 @@ class RowNavAdapterNode(Node):
         self.perception_heading_error = 0.0
         self.feedback = (0.0, 0.0, 0.0)
         self.feedback_time = None
+        self._pose_event = threading.Event()
+        self._feedback_event = threading.Event()
+        self._nav_event = threading.Event()
+        self._goal_lock = threading.Lock()
+        self._busy = False
 
         self.goal_pub = self.create_publisher(
             PoseStamped, '/custom_goal', 10)
@@ -88,36 +97,54 @@ class RowNavAdapterNode(Node):
         self.create_subscription(
             Twist, '/feedback_vel', self.on_feedback, 20)
         self.action_server = ActionServer(
-            self, TraverseRow, '/row_traverse', self.execute_goal)
+            self, TraverseRow, '/row_traverse',
+            execute_callback=self.execute_goal,
+            goal_callback=self._goal_callback)
 
         self.get_logger().info(
             f'row_nav_adapter ready: {len(self.map.rows)} rows, '
             f'margin={self.exit_params.row_exit_margin:.2f} m')
 
     def _declare_parameters(self):
-        defaults = {
-            'map_file': ('', str),
-            'row_exit_margin': (0.60, float),
-            'exit_arrival_tol': (0.05, float),
-            'aisle_capture_tol': (0.15, float),
-            'max_exit_overshoot': (0.40, float),
-            'max_row_lateral': (0.45, float),
-            'robot_half_length': (0.35, float),
-            'exit_wall_clearance': (0.05, float),
-            'entry_position_tolerance': (0.0, float),
-            'entry_heading_tolerance': (0.10, float),
-            'entry_prime_distance': (0.30, float),
-            'entry_prime_timeout': (25.0, float),
-            'goal_accept_timeout': (5.0, float),
-            'stop_velocity_threshold': (0.01, float),
-            'stop_confirm_frames': (2, int),
-            'stop_timeout': (3.0, float),
-            'max_goal_distance': (50.0, float),
-            'pose_timeout': (0.50, float),
-            'control_rate': (10.0, float),
-        }
-        for name, (default, kind) in defaults.items():
-            self.declare_parameter(name, default)
+        declare_parameters(self, {
+            'map_file': '',
+            'robot_half_length': 0.35,
+            'exit_wall_clearance': 0.05,
+            'entry_position_tolerance': 0.0,
+            'entry_heading_tolerance': 0.10,
+            'entry_prime_distance': 0.30,
+            'entry_prime_timeout': 25.0,
+            'goal_accept_timeout': 5.0,
+            'max_goal_distance': 50.0,
+            'pose_timeout': 0.50,
+            'feedback_timeout': 0.50,
+            'control_rate': 10.0,
+        })
+        declare_dataclass_parameters(self, RowExitParams)
+
+    def _validate_parameters(self):
+        positive = (
+            'robot_half_length', 'entry_heading_tolerance',
+            'entry_prime_timeout', 'goal_accept_timeout',
+            'max_goal_distance', 'pose_timeout', 'feedback_timeout',
+            'control_rate',
+        )
+        nonnegative = (
+            'exit_wall_clearance', 'entry_position_tolerance',
+            'entry_prime_distance',
+        )
+        for name in positive:
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value <= 0.0:
+                raise RuntimeError(
+                    f'row_nav_adapter: parameter {name} must be finite '
+                    f'and > 0 (got {value!r})')
+        for name in nonnegative:
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value < 0.0:
+                raise RuntimeError(
+                    f'row_nav_adapter: parameter {name} must be finite '
+                    f'and >= 0 (got {value!r})')
 
     def now_seconds(self) -> float:
         return self.get_clock().now().nanoseconds / 1e9
@@ -128,42 +155,54 @@ class RowNavAdapterNode(Node):
         self.pose = (pose.position.x, pose.position.y,
                      yaw_from_quaternion(pose.orientation))
         self.pose_time = time.monotonic()
+        self._pose_event.set()
 
     def on_localization(self, msg: LocalizationStatus):
         self.loc_state = int(msg.state)
         self.heading_initialized = bool(msg.heading_initialized)
 
     def on_nav_state(self, msg: String):
-        try:
-            data = json.loads(msg.data)
-        except (ValueError, TypeError):
+        status = parse_navigation_status(msg.data, self.nav_seq)
+        if status is None:
             return
-        if isinstance(data, dict):
-            self.nav_state = str(data.get('state', ''))
-            self.nav_reason = str(data.get('reason', ''))
-            try:
-                self.nav_seq = int(data.get('goal_seq', self.nav_seq))
-            except (TypeError, ValueError):
-                pass
+        self.nav_state = status.state
+        self.nav_reason = status.reason
+        self.nav_seq = status.goal_seq
+        self._nav_event.set()
 
     def on_row_observation(self, msg: String):
-        try:
-            data = json.loads(msg.data)
-        except (ValueError, TypeError):
+        data = decode_json_object(msg.data)
+        if data is None:
             return
-        if isinstance(data, dict):
-            try:
-                self.perception_heading_error = float(
-                    data.get('heading_error', 0.0))
-            except (TypeError, ValueError):
-                pass
+        try:
+            self.perception_heading_error = float(
+                data.get('heading_error', 0.0))
+        except (TypeError, ValueError):
+            pass
 
     def on_feedback(self, msg: Twist):
         self.feedback = (msg.linear.x, msg.linear.y, msg.angular.z)
         self.feedback_time = time.monotonic()
+        self._feedback_event.set()
 
     # ---------------------------------------------------------------- action
+    def _goal_callback(self, goal_request):
+        with self._goal_lock:
+            if self._busy:
+                self.get_logger().warn(
+                    'rejecting concurrent row traverse goal')
+                return GoalResponse.REJECT
+            self._busy = True
+            return GoalResponse.ACCEPT
+
     def execute_goal(self, goal_handle):
+        try:
+            return self._execute_goal(goal_handle)
+        finally:
+            with self._goal_lock:
+                self._busy = False
+
+    def _execute_goal(self, goal_handle):
         result = TraverseRow.Result()
         request = goal_handle.request
         row_id = request.row_id.strip()
@@ -207,7 +246,7 @@ class RowNavAdapterNode(Node):
                 return result
 
         spec = RowExitSpec(
-            row_id=row_id, entry_point=entry_point, exit_point=exit_point,
+            entry_point=entry_point, exit_point=exit_point,
             row_length=row.length, travel_heading=row.heading(entry_side),
             aisle_normal=aisle.normal)
         supervisor = RowExitSupervisor(spec, self.exit_params)
@@ -249,10 +288,11 @@ class RowNavAdapterNode(Node):
         rate = max(1.0, float(self.get_parameter('control_rate').value))
         period = 1.0 / rate
         pose_timeout = float(self.get_parameter('pose_timeout').value)
-        last_time = time.monotonic()
+        last_time = self.now_seconds()
 
         while rclpy.ok():
-            now = time.monotonic()
+            cycle_start = time.monotonic()
+            now = self.now_seconds()
             dt = now - last_time
             last_time = now
 
@@ -265,7 +305,7 @@ class RowNavAdapterNode(Node):
                 self._fill_pose(result, start_pose)
                 return result
 
-            if self.pose is None or (
+            if self.pose is None or self.pose_time is None or (
                     time.monotonic() - self.pose_time > pose_timeout):
                 self._publish_goal(0.0)
                 goal_handle.abort()
@@ -273,6 +313,12 @@ class RowNavAdapterNode(Node):
                 result.message = 'global odometry lost during row traverse'
                 self._fill_pose(result, start_pose)
                 return result
+
+            if not math.isfinite(dt) or dt <= 0.0:
+                time.sleep(max(0.0, period - (time.monotonic() - cycle_start)))
+                continue
+            if dt > 0.5:
+                dt = period
 
             output = supervisor.update(
                 dt, self.pose, self.loc_state, self.nav_state,
@@ -302,7 +348,7 @@ class RowNavAdapterNode(Node):
                     goal_handle.abort()
                 return result
 
-            time.sleep(max(0.0, period - (time.monotonic() - now)))
+            time.sleep(max(0.0, period - (time.monotonic() - cycle_start)))
 
         self._publish_goal(0.0)
         goal_handle.abort()
@@ -314,12 +360,17 @@ class RowNavAdapterNode(Node):
     def _wait_goal_sequence(self, goal_handle, sequence: int):
         deadline = time.monotonic() + float(
             self.get_parameter('goal_accept_timeout').value)
-        while rclpy.ok() and time.monotonic() < deadline:
+        event = self._nav_event
+        while rclpy.ok():
+            event.clear()
             if goal_handle.is_cancel_requested:
                 return False
             if self.nav_seq > sequence:
                 return True
-            time.sleep(0.02)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            event.wait(min(remaining, 0.05))
         return False
 
     def _prime_entry(self, goal_handle, distance: float, yaw: float):
@@ -334,21 +385,29 @@ class RowNavAdapterNode(Node):
         self._publish_goal(distance, yaw)
         deadline = time.monotonic() + float(
             self.get_parameter('entry_prime_timeout').value)
-        while rclpy.ok() and time.monotonic() < deadline:
+        event = self._nav_event
+        while rclpy.ok():
+            event.clear()
             if goal_handle.is_cancel_requested:
                 return False, 'canceled during entry alignment'
-            if self.nav_seq > sequence and self.nav_state == 'IDLE' \
-                    and self.nav_reason in ('GOAL_REACHED', 'ZERO_GOAL'):
-                self._wait_for_stop()
+            if self.nav_seq > sequence and self.nav_state == NAV_IDLE \
+                    and self.nav_reason in (REASON_GOAL_REACHED,
+                                            REASON_ZERO_GOAL):
+                if not self._wait_for_stop():
+                    return False, (
+                        'robot did not stop after entry alignment')
                 self.get_logger().info(
                     f'row entry primed: advanced {distance:.2f} m, '
                     f'heading aligned to row walls (yaw={yaw:.3f})')
                 return True, ''
-            if self.nav_state == 'SAFETY_STOP':
+            if self.nav_state == NAV_SAFETY_STOP:
                 return False, (
                     f'row entry alignment failed: {self.nav_reason}')
-            time.sleep(0.02)
-        return False, 'row entry alignment timed out'
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False, 'row entry alignment timed out'
+            event.wait(min(remaining, 0.05))
+        return False, 'ros shutdown during entry alignment'
 
     def _validate_entry(self, entry_side, entry_point, row):
         if int(self.loc_state) >= RECOVERING \
@@ -364,22 +423,48 @@ class RowNavAdapterNode(Node):
             self.pose, entry_point, row.heading(entry_side),
             tolerance, limit)
 
+    def _pose_is_fresh(self) -> bool:
+        timeout = float(self.get_parameter('pose_timeout').value)
+        return (
+            self.pose is not None and self.pose_time is not None
+            and time.monotonic() - self.pose_time <= timeout)
+
+    def _feedback_is_zero_and_fresh(self) -> bool:
+        if self.feedback_time is None:
+            return False
+        feedback_timeout = float(
+            self.get_parameter('feedback_timeout').value)
+        if time.monotonic() - self.feedback_time > feedback_timeout:
+            return False
+        threshold = float(self.exit_params.stop_velocity_threshold)
+        return all(abs(value) <= threshold for value in self.feedback)
+
     def _wait_for_pose(self):
         timeout = float(self.get_parameter('pose_timeout').value)
         deadline = time.monotonic() + timeout
-        while rclpy.ok() and self.pose is None:
-            if time.monotonic() > deadline:
+        event = self._pose_event
+        while rclpy.ok():
+            event.clear()
+            if self._pose_is_fresh():
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
                 return False
-            time.sleep(0.02)
-        return True
+            event.wait(min(remaining, 0.05))
+        return False
 
     def _wait_for_stop(self):
         timeout = float(self.get_parameter('stop_timeout').value)
         deadline = time.monotonic() + timeout
-        while rclpy.ok() and time.monotonic() < deadline:
-            if all(abs(value) <= 0.01 for value in self.feedback):
+        event = self._feedback_event
+        while rclpy.ok():
+            event.clear()
+            if self._feedback_is_zero_and_fresh():
                 return True
-            time.sleep(0.02)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            event.wait(min(remaining, 0.05))
         return False
 
     def _publish_goal(self, x: float, yaw: float = 0.0):
@@ -389,9 +474,9 @@ class RowNavAdapterNode(Node):
         goal.pose.position.x = float(x)
         goal.pose.position.y = 0.0
         goal.pose.position.z = 0.0
-        yaw = math.atan2(math.sin(float(yaw)), math.cos(float(yaw)))
-        goal.pose.orientation.z = math.sin(yaw / 2.0)
-        goal.pose.orientation.w = math.cos(yaw / 2.0)
+        yaw = wrap_to_pi(float(yaw))
+        goal.pose.orientation.z, goal.pose.orientation.w = \
+            yaw_to_quaternion_z_w(yaw)
         self.goal_pub.publish(goal)
 
     def _fill_pose(self, result, start_pose):

@@ -84,31 +84,49 @@ def _ecef_to_enu_matrix(origin_lla: Sequence[float]):
     )
 
 
+class EnuProjector:
+    """Reusable WGS84->ENU projector with precomputed origin constants."""
+
+    __slots__ = ('origin_lla', '_origin_ecef', '_matrix')
+
+    def __init__(self, origin_lla: Sequence[float]):
+        self.origin_lla = _check_lla(origin_lla)
+        self._origin_ecef = lla_to_ecef(self.origin_lla)
+        self._matrix = _ecef_to_enu_matrix(self.origin_lla)
+
+    def to_enu(self, lla: Sequence[float]) -> Tuple[float, float, float]:
+        """Project one WGS84 point into the precomputed local ENU frame."""
+        x, y, z = lla_to_ecef(lla)
+        dx = x - self._origin_ecef[0]
+        dy = y - self._origin_ecef[1]
+        dz = z - self._origin_ecef[2]
+        matrix = self._matrix
+        east = matrix[0][0] * dx + matrix[0][1] * dy + matrix[0][2] * dz
+        north = matrix[1][0] * dx + matrix[1][1] * dy + matrix[1][2] * dz
+        up = matrix[2][0] * dx + matrix[2][1] * dy + matrix[2][2] * dz
+        return east, north, up
+
+    def to_lla(self, enu: Sequence[float]) -> Tuple[float, float, float]:
+        """Project a local ENU point back to WGS84 lat/lon/altitude."""
+        east, north, up = (float(value) for value in enu)
+        if not all(math.isfinite(value) for value in (east, north, up)):
+            raise ValueError('ENU contains a non-finite value')
+        matrix = self._matrix
+        # The ENU rotation is orthonormal, so its inverse is its transpose.
+        dx = matrix[0][0] * east + matrix[1][0] * north + matrix[2][0] * up
+        dy = matrix[0][1] * east + matrix[1][1] * north + matrix[2][1] * up
+        dz = matrix[0][2] * east + matrix[1][2] * north + matrix[2][2] * up
+        origin = self._origin_ecef
+        return ecef_to_lla((origin[0] + dx, origin[1] + dy, origin[2] + dz))
+
+
 def lla_to_enu(lla: Sequence[float],
                origin_lla: Sequence[float]) -> Tuple[float, float, float]:
     """Project one WGS84 point into the local ENU frame of ``origin_lla``."""
-    origin = _check_lla(origin_lla)
-    x, y, z = lla_to_ecef(lla)
-    x0, y0, z0 = lla_to_ecef(origin)
-    dx, dy, dz = x - x0, y - y0, z - z0
-    matrix = _ecef_to_enu_matrix(origin)
-    east = matrix[0][0] * dx + matrix[0][1] * dy + matrix[0][2] * dz
-    north = matrix[1][0] * dx + matrix[1][1] * dy + matrix[1][2] * dz
-    up = matrix[2][0] * dx + matrix[2][1] * dy + matrix[2][2] * dz
-    return east, north, up
+    return EnuProjector(origin_lla).to_enu(lla)
 
 
 def enu_to_lla(enu: Sequence[float],
                origin_lla: Sequence[float]) -> Tuple[float, float, float]:
     """Project a local ENU point back to WGS84 latitude/longitude/altitude."""
-    origin = _check_lla(origin_lla)
-    east, north, up = (float(value) for value in enu)
-    if not all(math.isfinite(value) for value in (east, north, up)):
-        raise ValueError('ENU contains a non-finite value')
-    matrix = _ecef_to_enu_matrix(origin)
-    # The ENU rotation is orthonormal, so its inverse is its transpose.
-    dx = matrix[0][0] * east + matrix[1][0] * north + matrix[2][0] * up
-    dy = matrix[0][1] * east + matrix[1][1] * north + matrix[2][1] * up
-    dz = matrix[0][2] * east + matrix[1][2] * north + matrix[2][2] * up
-    x0, y0, z0 = lla_to_ecef(origin)
-    return ecef_to_lla((x0 + dx, y0 + dy, z0 + dz))
+    return EnuProjector(origin_lla).to_lla(enu)

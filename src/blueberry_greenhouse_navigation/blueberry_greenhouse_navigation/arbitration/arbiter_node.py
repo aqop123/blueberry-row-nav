@@ -1,5 +1,7 @@
 """ROS 2 motion arbiter node."""
 
+import math
+
 from geometry_msgs.msg import Twist
 import rclpy
 from rclpy.node import Node
@@ -8,6 +10,9 @@ from std_srvs.srv import Trigger
 from blueberry_navigation_interfaces.msg import MotionCommand
 from blueberry_navigation_interfaces.srv import SelectMotionSource
 
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
 from .arbiter import (
     GLOBAL_AISLE,
     MANUAL,
@@ -21,6 +26,7 @@ class MotionArbiterNode(Node):
     def __init__(self):
         super().__init__('motion_arbiter')
         self._declare_parameters()
+        self._validate_parameters()
 
         self.arbiter = MotionArbiter(
             command_timeout=float(
@@ -30,10 +36,13 @@ class MotionArbiterNode(Node):
             switch_zero_cycles=int(
                 self.get_parameter('switch_zero_cycles').value),
             feedback_epsilon=float(
-                self.get_parameter('feedback_epsilon').value))
+                self.get_parameter('feedback_epsilon').value),
+            switch_timeout=float(
+                self.get_parameter('switch_timeout').value))
 
         self.feedback = (0.0, 0.0, 0.0)
         self.last_warning = ''
+        self.cmd_msg = Twist()
 
         self.cmd_pub = self.create_publisher(
             Twist, str(self.get_parameter('cmd_vel_topic').value), 20)
@@ -60,17 +69,42 @@ class MotionArbiterNode(Node):
             f' s, rate={rate:.1f} Hz')
 
     def _declare_parameters(self):
-        defaults = {
-            'cmd_vel_topic': ('/cmd_vel', str),
-            'feedback_vel_topic': ('/feedback_vel', str),
-            'publish_rate': (50.0, float),
-            'command_timeout': (0.25, float),
-            'axis_epsilon': (1e-5, float),
-            'switch_zero_cycles': (2, int),
-            'feedback_epsilon': (0.01, float),
-        }
-        for name, (default, kind) in defaults.items():
-            self.declare_parameter(name, default)
+        declare_parameters(self, {
+            'cmd_vel_topic': '/cmd_vel',
+            'feedback_vel_topic': '/feedback_vel',
+            'publish_rate': 50.0,
+            'command_timeout': 0.25,
+            'axis_epsilon': 1e-5,
+            'switch_zero_cycles': 2,
+            'feedback_epsilon': 0.01,
+            'switch_timeout': 3.0,
+        })
+
+    def _validate_parameters(self):
+        checks = (
+            ('publish_rate', float(self.get_parameter('publish_rate').value),
+             lambda value: value > 0.0, '> 0'),
+            ('command_timeout',
+             float(self.get_parameter('command_timeout').value),
+             lambda value: value > 0.0, '> 0'),
+            ('axis_epsilon',
+             float(self.get_parameter('axis_epsilon').value),
+             lambda value: value >= 0.0, '>= 0'),
+            ('feedback_epsilon',
+             float(self.get_parameter('feedback_epsilon').value),
+             lambda value: value >= 0.0, '>= 0'),
+            ('switch_zero_cycles',
+             int(self.get_parameter('switch_zero_cycles').value),
+             lambda value: value >= 1, '>= 1'),
+            ('switch_timeout',
+             float(self.get_parameter('switch_timeout').value),
+             lambda value: math.isfinite(value) and value > 0.0, '> 0'),
+        )
+        for name, value, predicate, description in checks:
+            if not math.isfinite(float(value)) or not predicate(value):
+                raise RuntimeError(
+                    f'motion_arbiter: parameter {name}={value!r} must be '
+                    f'finite and {description}')
 
     def now_seconds(self) -> float:
         return self.get_clock().now().nanoseconds / 1e9
@@ -152,7 +186,7 @@ class MotionArbiterNode(Node):
     def tick(self):
         command, reason = self.arbiter.tick(
             self.now_seconds(), self.feedback)
-        msg = Twist()
+        msg = self.cmd_msg
         msg.linear.x, msg.linear.y, msg.angular.z = command
         self.cmd_pub.publish(msg)
         if reason.startswith('safety stop') or 'timeout' in reason:

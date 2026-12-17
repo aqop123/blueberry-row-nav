@@ -12,6 +12,8 @@ rtk_adapter:
     planar_fix_type: 3
     navsat_float_covariance_threshold: 0.01
     timeout: 0.5
+    # Timer that checks for an RTK input timeout. Input samples themselves
+    # are forwarded immediately, so this is not an output publish rate.
     publish_rate: 10.0
 
 blueberry_localization:
@@ -34,7 +36,8 @@ blueberry_localization:
     # NaN means "unknown": use the COG straight-line calibration instead.
     initial_yaw: .nan
 
-    control_rate: 50.0
+    # Localization integration / odometry / TF loop.
+    control_rate: 20.0
     vel_deadband: 0.01
     k_slip_x: 1.0
     k_slip_y: 1.0
@@ -51,6 +54,8 @@ blueberry_localization:
     max_position_covariance: 0.05
     max_yaw_covariance: 0.01
     max_position_jump: 0.40
+    max_innovation_chi2: 9.21
+    stamped_vel_timeout: 0.2
     min_motion_for_heading_align: 0.80
 
     cog_min_baseline: 0.30

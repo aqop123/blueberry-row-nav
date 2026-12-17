@@ -9,20 +9,23 @@ from std_msgs.msg import String
 
 from blueberry_navigation_interfaces.srv import GetGreenhouseMap
 
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
 from .map_model import load_map
 
 
 class GlobalMapNode(Node):
     def __init__(self):
         super().__init__('global_map')
-        self.declare_parameter('map_file', '')
-        self.declare_parameter('publish_rate', 1.0)
+        declare_parameters(self, {'map_file': ''})
 
         map_file = str(self.get_parameter('map_file').value)
         if not map_file:
             raise RuntimeError('global_map: map_file parameter is required')
         self.map = load_map(map_file)
         self.payload = json.dumps(self.map.to_dict(), ensure_ascii=False)
+        self.map_msg = String(data=self.payload)
 
         qos = QoSProfile(
             depth=1,
@@ -31,20 +34,20 @@ class GlobalMapNode(Node):
             durability=QoSDurabilityPolicy.TRANSIENT_LOCAL,
         )
         self.map_pub = self.create_publisher(String, '/global_map', qos)
-        self.map_pub.publish(String(data=self.payload))
+        # TRANSIENT_LOCAL delivers this latched snapshot to late joiners,
+        # so no periodic republish timer is needed.
+        self.map_pub.publish(self.map_msg)
         self.get_map_srv = self.create_service(
             GetGreenhouseMap, '/global_map/get_map', self.on_get_map)
-
-        rate = max(0.1, float(self.get_parameter('publish_rate').value))
-        self.timer = self.create_timer(1.0 / rate, self.publish_map)
         self.get_logger().info(
             f'global_map loaded: {len(self.map.aisles)} aisles, '
             f'{len(self.map.rows)} rows, frame={self.map.frame_id}')
 
     def publish_map(self):
-        self.map_pub.publish(String(data=self.payload))
+        self.map_pub.publish(self.map_msg)
 
     def on_get_map(self, request, response):
+        self.publish_map()
         response.success = True
         response.message = 'ok'
         response.frame_id = self.map.frame_id

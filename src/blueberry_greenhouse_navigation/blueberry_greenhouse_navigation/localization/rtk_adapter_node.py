@@ -18,8 +18,11 @@ from geometry_msgs.msg import PoseWithCovarianceStamped
 from rclpy.node import Node
 from sensor_msgs.msg import NavSatFix
 
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_parameters,
+)
 from blueberry_greenhouse_navigation.map.map_model import load_map
-from blueberry_greenhouse_navigation.map.projection import lla_to_enu
+from blueberry_greenhouse_navigation.map.projection import EnuProjector
 from blueberry_navigation_interfaces.msg import RtkFix
 
 STATUS_NO_FIX = -1
@@ -43,8 +46,8 @@ class RtkAdapterNode(Node):
             self.get_parameter('navsat_float_covariance_threshold').value)
         self.timeout = float(self.get_parameter('timeout').value)
         self.origin = self.load_origin()
+        self.projector = EnuProjector(self.origin)
         self.last_input_time: Optional[float] = None
-        self.last_stamp = None
 
         self.output_pub = self.create_publisher(
             RtkFix, str(self.get_parameter('output_topic').value), 20)
@@ -64,18 +67,20 @@ class RtkAdapterNode(Node):
             f'rtk_adapter mode={self.input_mode} origin={self.origin}')
 
     def _declare_parameters(self):
-        self.declare_parameter('input_mode', 'navsatfix')
-        self.declare_parameter('navsatfix_topic', '/rtk/navsatfix')
-        self.declare_parameter('planar_topic', '/rtk/pose')
-        self.declare_parameter('output_topic', '/rtk/fix')
-        self.declare_parameter('frame_id', 'map')
-        self.declare_parameter('map_file', '')
-        self.declare_parameter('origin_lla', [0.0, 0.0, 0.0])
-        self.declare_parameter('navsat_fix_type', 3)
-        self.declare_parameter('planar_fix_type', 3)
-        self.declare_parameter('navsat_float_covariance_threshold', 0.01)
-        self.declare_parameter('timeout', 0.5)
-        self.declare_parameter('publish_rate', 10.0)
+        declare_parameters(self, {
+            'input_mode': 'navsatfix',
+            'navsatfix_topic': '/rtk/navsatfix',
+            'planar_topic': '/rtk/pose',
+            'output_topic': '/rtk/fix',
+            'frame_id': 'map',
+            'map_file': '',
+            'origin_lla': [0.0, 0.0, 0.0],
+            'navsat_fix_type': 3,
+            'planar_fix_type': 3,
+            'navsat_float_covariance_threshold': 0.01,
+            'timeout': 0.5,
+            'publish_rate': 10.0,
+        })
 
     def load_origin(self) -> Tuple[float, float, float]:
         map_file = str(self.get_parameter('map_file').value)
@@ -114,7 +119,6 @@ class RtkAdapterNode(Node):
 
     def on_navsatfix(self, msg: NavSatFix):
         self.last_input_time = self.now_seconds()
-        self.last_stamp = msg.header.stamp
         if (msg.status.status == STATUS_NO_FIX
                 or not math.isfinite(msg.latitude)
                 or not math.isfinite(msg.longitude)
@@ -123,8 +127,8 @@ class RtkAdapterNode(Node):
                              [0.0] * 9)
             return
         try:
-            east, north, up = lla_to_enu(
-                (msg.latitude, msg.longitude, msg.altitude), self.origin)
+            east, north, up = self.projector.to_enu(
+                (msg.latitude, msg.longitude, msg.altitude))
         except ValueError:
             self.publish_fix(msg.header.stamp, False, 0, 0.0, 0.0, 0.0,
                              [0.0] * 9)
@@ -132,10 +136,19 @@ class RtkAdapterNode(Node):
 
         fix_type = self.navsat_fix_type
         if msg.position_covariance_type > 0:
-            r_xx = max(float(msg.position_covariance[0]), 1e-9)
-            r_yy = max(float(msg.position_covariance[4]), 1e-9)
-            r_zz = max(float(msg.position_covariance[8]), 1e-9)
-            r_xy = float(msg.position_covariance[1])
+            raw_covariance = [
+                float(msg.position_covariance[index])
+                for index in (0, 1, 4, 8)
+            ]
+            if not all(math.isfinite(value)
+                       for value in raw_covariance):
+                self.publish_fix(msg.header.stamp, False, 0,
+                                 0.0, 0.0, 0.0, [0.0] * 9)
+                return
+            r_xx = max(raw_covariance[0], 1e-9)
+            r_yy = max(raw_covariance[2], 1e-9)
+            r_zz = max(raw_covariance[3], 1e-9)
+            r_xy = raw_covariance[1]
             if r_xx + r_yy > self.float_covariance_threshold:
                 fix_type = min(fix_type, 2)
         else:
@@ -154,7 +167,6 @@ class RtkAdapterNode(Node):
 
     def on_planar(self, msg: PoseWithCovarianceStamped):
         self.last_input_time = self.now_seconds()
-        self.last_stamp = msg.header.stamp
         position = msg.pose.pose.position
         if not all(math.isfinite(value)
                    for value in (position.x, position.y, position.z)):
@@ -162,15 +174,22 @@ class RtkAdapterNode(Node):
                              [0.0] * 9)
             return
         covariance_in = list(msg.pose.covariance)
+        raw_covariance = [
+            float(covariance_in[index]) for index in (0, 1, 6, 7, 14)
+        ]
+        if not all(math.isfinite(value) for value in raw_covariance):
+            self.publish_fix(msg.header.stamp, False, 0,
+                             0.0, 0.0, 0.0, [0.0] * 9)
+            return
         covariance = [0.0] * 9
-        covariance[0] = max(float(covariance_in[0]), 1e-9) \
-            if covariance_in[0] > 0.0 else 0.0004
-        covariance[1] = float(covariance_in[1])
-        covariance[3] = float(covariance_in[6])
-        covariance[4] = max(float(covariance_in[7]), 1e-9) \
-            if covariance_in[7] > 0.0 else 0.0004
-        covariance[8] = max(float(covariance_in[14]), 1e-9) \
-            if covariance_in[14] > 0.0 else 0.01
+        covariance[0] = max(raw_covariance[0], 1e-9) \
+            if raw_covariance[0] > 0.0 else 0.0004
+        covariance[1] = raw_covariance[1]
+        covariance[3] = raw_covariance[2]
+        covariance[4] = max(raw_covariance[3], 1e-9) \
+            if raw_covariance[3] > 0.0 else 0.0004
+        covariance[8] = max(raw_covariance[4], 1e-9) \
+            if raw_covariance[4] > 0.0 else 0.01
         if covariance[0] + covariance[4] > self.float_covariance_threshold:
             fix_type = min(self.planar_fix_type, 2)
         else:

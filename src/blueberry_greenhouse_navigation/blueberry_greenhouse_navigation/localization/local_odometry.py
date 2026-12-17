@@ -3,6 +3,8 @@
 import math
 from typing import Tuple
 
+from blueberry_greenhouse_navigation.common.geometry import wrap_to_pi
+
 
 class LocalOdometry:
     """Trapezoidal body-velocity integration in a jump-free local frame."""
@@ -23,7 +25,7 @@ class LocalOdometry:
     def reset(self, x: float = 0.0, y: float = 0.0, psi: float = 0.0):
         self.x = x
         self.y = y
-        self.psi = math.atan2(math.sin(psi), math.cos(psi))
+        self.psi = wrap_to_pi(psi)
         self.freeze_previous()
 
     def freeze_previous(self):
@@ -34,22 +36,23 @@ class LocalOdometry:
     def pose(self) -> Tuple[float, float, float]:
         return self.x, self.y, self.psi
 
-    def integrate(self, vx: float, vy: float, wz: float, dt: float):
-        if dt <= 0.0:
-            return
+    def effective_velocity(self, vx: float, vy: float, wz: float):
+        """Apply the deadband and slip calibration used by odometry."""
         vx = 0.0 if abs(vx) < self.deadband else vx
         vy = 0.0 if abs(vy) < self.deadband else vy
         wz = 0.0 if abs(wz) < self.deadband else wz
+        return self.slip_x * vx, self.slip_y * vy, self.slip_yaw * wz
 
-        slip_wz = self.slip_yaw * wz
-        self.psi = math.atan2(
-            math.sin(self.psi + 0.5 * (self.prev_wz + slip_wz) * dt),
-            math.cos(self.psi + 0.5 * (self.prev_wz + slip_wz) * dt))
+    def integrate(self, vx: float, vy: float, wz: float, dt: float):
+        if (not all(math.isfinite(float(value))
+                    for value in (vx, vy, wz, dt)) or dt <= 0.0):
+            return
+        slip_vx, slip_vy, slip_wz = self.effective_velocity(vx, vy, wz)
+        self.psi = wrap_to_pi(
+            self.psi + 0.5 * (self.prev_wz + slip_wz) * dt)
 
         cos_psi = math.cos(self.psi)
         sin_psi = math.sin(self.psi)
-        slip_vx = self.slip_x * vx
-        slip_vy = self.slip_y * vy
         vx_local = cos_psi * slip_vx - sin_psi * slip_vy
         vy_local = sin_psi * slip_vx + cos_psi * slip_vy
 

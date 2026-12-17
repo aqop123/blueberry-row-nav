@@ -13,3 +13,4 @@ navigation_manager:
     row_local_timeout: 60.0
     row_goal_accept_timeout: 5.0
     row_local_release_delay: 0.3
+    feedback_timeout: 0.50

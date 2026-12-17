@@ -1,0 +1,2432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blueberry_greenhouse_navigation 架构与算法说明</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --ink: #1f2937;
+    --muted: #5b6577;
+    --line: #dbe2ee;
+    --brand: #1d4ed8;
+    --brand-soft: #e8efff;
+    --green: #047857;
+    --green-soft: #e6f7f0;
+    --amber: #b45309;
+    --amber-soft: #fff4e0;
+    --red: #b91c1c;
+    --red-soft: #fdecec;
+    --violet: #6d28d9;
+    --violet-soft: #f1ebff;
+    --code-bg: #0f172a;
+    --code-ink: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+      "PingFang SC", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
+    line-height: 1.75;
+    font-size: 15.5px;
+  }
+  header.hero {
+    background: linear-gradient(135deg, #12244d 0%, #1d4ed8 55%, #0e7490 100%);
+    color: #fff;
+    padding: 36px 24px 30px;
+  }
+  .hero-inner, main, nav.toc-inner { max-width: 1180px; margin: 0 auto; }
+  .hero h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.3; letter-spacing: .3px; }
+  .hero p { margin: 6px 0; color: #dbeafe; max-width: 920px; }
+  .hero .meta { font-size: 13px; color: #bfdbfe; margin-top: 14px; }
+  .hero .pill {
+    display: inline-block; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.25); color: #eff6ff;
+    border-radius: 999px; padding: 2px 10px; font-size: 12.5px; margin: 2px 4px 2px 0;
+  }
+  nav.toc {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(255,255,255,.96);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(8px);
+  }
+  nav.toc-inner {
+    display: flex; flex-wrap: wrap; gap: 4px 14px;
+    padding: 9px 18px; font-size: 13.5px;
+  }
+  nav.toc a { color: #334155; text-decoration: none; padding: 3px 2px; border-bottom: 2px solid transparent; }
+  nav.toc a:hover { color: var(--brand); border-bottom-color: var(--brand); }
+  main { padding: 26px 20px 60px; }
+  section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 26px 28px;
+    margin-bottom: 24px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .035);
+  }
+  h2 {
+    margin: 0 0 16px; font-size: 22px; line-height: 1.35; color: #0f172a;
+    padding-bottom: 10px; border-bottom: 2px solid var(--brand-soft);
+  }
+  h3 { margin: 26px 0 10px; font-size: 18px; color: #12244d; }
+  h4 { margin: 18px 0 8px; font-size: 15.5px; color: #1e3a8a; }
+  p { margin: 9px 0; }
+  ul, ol { margin: 8px 0; padding-left: 24px; }
+  li { margin: 4px 0; }
+  a { color: var(--brand); }
+  code {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 13px;
+    background: #eef2f8;
+    color: #0f172a;
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+  pre {
+    margin: 12px 0; padding: 14px 16px; overflow-x: auto;
+    background: var(--code-bg); color: var(--code-ink);
+    border-radius: 10px; font-size: 12.5px; line-height: 1.65;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0 18px; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f5fb; color: #12244d; font-weight: 650; }
+  tbody tr:nth-child(even) { background: #fafcff; }
+  .grid { display: grid; gap: 14px; }
+  .grid.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .grid.three { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+    background: #fbfdff;
+  }
+  .card h4 { margin: 0 0 6px; }
+  .card p { margin: 4px 0; font-size: 14px; }
+  .note, .warn, .key, .danger {
+    border-left: 4px solid var(--brand);
+    background: var(--brand-soft);
+    padding: 10px 14px; border-radius: 8px; margin: 12px 0;
+    font-size: 14px;
+  }
+  .warn { border-left-color: var(--amber); background: var(--amber-soft); }
+  .key { border-left-color: var(--green); background: var(--green-soft); }
+  .danger { border-left-color: var(--red); background: var(--red-soft); }
+  .note strong, .warn strong, .key strong, .danger strong { color: #0f172a; }
+  .tag {
+    display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+    background: var(--brand-soft); color: #1e40af; margin: 0 4px 4px 0;
+    border: 1px solid #c7d7ff; white-space: nowrap;
+  }
+  .tag.green { background: var(--green-soft); color: #065f46; border-color: #a7e3cc; }
+  .tag.amber { background: var(--amber-soft); color: #92400e; border-color: #f5d08a; }
+  .tag.red { background: var(--red-soft); color: #991b1b; border-color: #f3b4b4; }
+  .tag.violet { background: var(--violet-soft); color: #5b21b6; border-color: #d6c5ff; }
+  figure.flow {
+    margin: 16px 0 20px; padding: 14px; border: 1px solid var(--line);
+    border-radius: 12px; background: #ffffff; overflow-x: auto;
+  }
+  figure.flow svg { width: 100%; min-width: 760px; height: auto; display: block; }
+  figure.flow figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; text-align: center; }
+  .svg-title { font-size: 15px; font-weight: 700; fill: #0f172a; }
+  .svg-text { font-size: 12.5px; fill: #1f2937; }
+  .svg-small { font-size: 11px; fill: #475569; }
+  .svg-mono { font-family: "SFMono-Regular", Consolas, monospace; }
+  .callchain {
+    margin: 12px 0 18px; padding: 14px 16px; border-radius: 10px;
+    background: #0f172a; color: #e2e8f0; overflow-x: auto;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 12.6px; line-height: 1.7; white-space: pre;
+  }
+  .callchain .c { color: #93c5fd; }
+  .callchain .g { color: #86efac; }
+  .callchain .y { color: #fde68a; }
+  .callchain .r { color: #fca5a5; }
+  .callchain .m { color: #94a3b8; }
+  .steps { counter-reset: step; list-style: none; padding-left: 0; }
+  .steps > li {
+    position: relative; padding-left: 38px; margin: 10px 0;
+  }
+  .steps > li::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 0; top: 2px;
+    width: 24px; height: 24px; border-radius: 50%;
+    background: var(--brand); color: #fff; font-size: 12.5px;
+    display: flex; align-items: center; justify-content: center; font-weight: 700;
+  }
+  .kv { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; font-size: 14px; }
+  .kv dt { font-weight: 650; color: #334155; }
+  .kv dd { margin: 0; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .nowrap { white-space: nowrap; }
+  .footer { text-align: center; color: var(--muted); font-size: 13px; padding: 8px 0 30px; }
+  @media (max-width: 720px) {
+    header.hero { padding: 26px 16px 22px; }
+    .hero h1 { font-size: 23px; }
+    main { padding: 16px 10px 40px; }
+    section { padding: 18px 14px; border-radius: 10px; }
+    h2 { font-size: 19px; }
+    .kv { grid-template-columns: 1fr; }
+  }
+  @media print {
+    nav.toc { display: none; }
+    body { background: #fff; font-size: 12.5px; }
+    section { box-shadow: none; break-inside: avoid-page; }
+    figure.flow { break-inside: avoid-page; }
+    header.hero { background: #12244d; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <h1>blueberry_greenhouse_navigation<br>架构、算法与调用链说明</h1>
+    <p>面向第一次接触本项目的读者：从“它解决什么问题”开始，逐模块解释职责、核心算法原理、状态机、流程图和消息调用链。</p>
+    <div>
+      <span class="pill">ROS 2 功能包</span>
+      <span class="pill">RTK 单天线定位</span>
+      <span class="pill">拓扑规划</span>
+      <span class="pill">运动仲裁</span>
+      <span class="pill">行导航桥接</span>
+      <span class="pill">离线可读</span>
+    </div>
+    <div class="meta">文档路径：<code>src/blueberry_greenhouse_navigation/docs/architecture.html</code> · 无外部 CDN/字体/脚本依赖，双击或用浏览器打开即可阅读。</div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="toc-inner">
+    <a href="#overview">1. 全局概览</a>
+    <a href="#modules">2. 模块总览</a>
+    <a href="#common">3. common</a>
+    <a href="#map">4. map</a>
+    <a href="#localization">5. localization</a>
+    <a href="#planner">6. planner</a>
+    <a href="#arbitration">7. arbitration</a>
+    <a href="#aisle">8. aisle</a>
+    <a href="#row-adapter">9. row_adapter</a>
+    <a href="#manager">10. manager</a>
+    <a href="#config-launch">11. config 与 launch</a>
+    <a href="#callchains">12. 端到端调用链</a>
+    <a href="#interfaces">13. 接口速查</a>
+    <a href="#troubleshooting">14. 排障与设计要点</a>
+    <a href="#reading">15. 新人阅读路线</a>
+  </div>
+</nav>
+
+<main>
+
+<!-- ============================================================ 1 概览 -->
+<section id="overview">
+  <h2>1. 全局概览：这个包在做什么？</h2>
+
+  <p>
+    这是一个温室（greenhouse）场景下的<strong>全局导航功能包</strong>。温室的抽象结构很简单：两条互相平行的公共通道（<code>aisle_A</code>、<code>aisle_B</code>）之间夹着若干条可穿行的种植行（<code>row_01</code>、<code>row_02</code> …）。
+    机器人需要在公共通道里沿直线横向行驶、转弯对准行入口，然后进入种植行由既有行导航栈完成行内行走，最后回到另一端公共通道。
+  </p>
+  <p>
+    本包把自己定位为“全局大脑 + 公共通道执行器 + 旧行导航适配层”，它不直接驱动轮子，而是通过统一仲裁器把速度命令交给底盘：
+  </p>
+
+  <div class="grid three">
+    <div class="card">
+      <h4>① 定位</h4>
+      <p>把 RTK 的经纬度/平面坐标统一成地图 ENU 坐标系中的位姿，融合底盘反馈速度，输出全局/局部里程计、TF 和可信度状态。</p>
+    </div>
+    <div class="card">
+      <h4>② 规划</h4>
+      <p>把地图转成“通道入口节点 + 通道边 + 行边”的拓扑图，用带动态起点的 Dijkstra 求最短段序列。</p>
+    </div>
+    <div class="card">
+      <h4>③ 执行与仲裁</h4>
+      <p>公共通道由 <code>aisle_controller</code> 单轴控制；种植行交回旧 <code>row_navigation</code>，由 <code>row_nav_adapter</code> 管入口、出口与安全检查；所有速度最终由 <code>motion_arbiter</code> 唯一输出。</p>
+    </div>
+  </div>
+
+  <div class="key">
+    <strong>一句话理解数据流：</strong>
+    <code>任务 → 定位检查 → 拓扑规划 → 按段派发（通道动作 / 行动作）→ 各执行器产出单轴速度 → motion_arbiter → /cmd_vel</code>。
+  </div>
+
+  <h3>1.1 系统节点拓扑</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1200 760" role="img" aria-label="系统节点与话题拓扑图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1d4ed8"/>
+        </marker>
+        <marker id="ar1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <text x="20" y="24" class="svg-title">系统拓扑：节点、数据流与控制边界</text>
+
+      <!-- 分区底色 -->
+      <rect x="15" y="38" width="1170" height="120" rx="12" fill="#f8fbff" stroke="#dbe2ee"/>
+      <rect x="15" y="170" width="1170" height="120" rx="12" fill="#f6fbf8" stroke="#d5eadf"/>
+      <rect x="15" y="302" width="1170" height="110" rx="12" fill="#fffaf2" stroke="#f0dfc0"/>
+      <rect x="15" y="424" width="1170" height="130" rx="12" fill="#faf8ff" stroke="#e0d5f5"/>
+      <rect x="15" y="566" width="1170" height="170" rx="12" fill="#f8fafc" stroke="#dbe2ee"/>
+      <text x="24" y="56" class="svg-small">数据源 / 地图</text>
+      <text x="24" y="188" class="svg-small">定位层</text>
+      <text x="24" y="320" class="svg-small">任务与规划层</text>
+      <text x="24" y="442" class="svg-small">执行控制层</text>
+      <text x="24" y="584" class="svg-small">仲裁与底盘</text>
+
+      <!-- input -->
+      <rect x="40" y="72" width="190" height="62" rx="9" fill="#ffffff" stroke="#64748b"/>
+      <text x="135" y="98" text-anchor="middle" class="svg-text svg-mono">RTK 输入</text>
+      <text x="135" y="117" text-anchor="middle" class="svg-small">NavSatFix 或平面位姿</text>
+
+      <!-- rtk adapter -->
+      <rect x="300" y="72" width="220" height="62" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="410" y="98" text-anchor="middle" class="svg-text svg-mono">rtk_adapter</text>
+      <text x="410" y="117" text-anchor="middle" class="svg-small">ENU 投影 / 协方差 / 超时</text>
+
+      <!-- map node -->
+      <rect x="840" y="72" width="300" height="62" rx="9" fill="#eef2f7" stroke="#475569"/>
+      <text x="990" y="98" text-anchor="middle" class="svg-text svg-mono">global_map</text>
+      <text x="990" y="117" text-anchor="middle" class="svg-small">校验地图 · /global_map 锁存快照 · get_map 服务</text>
+      <text x="990" y="151" text-anchor="middle" class="svg-small">map_file.yaml 也被 planner / manager / row_adapter / rtk_adapter 本地读取</text>
+
+      <!-- localization -->
+      <rect x="450" y="205" width="300" height="66" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="600" y="231" text-anchor="middle" class="svg-text svg-mono">blueberry_localization</text>
+      <text x="600" y="250" text-anchor="middle" class="svg-small">局部里程计 + 3 状态 EKF + COG 航向 + 健康状态机</text>
+
+      <!-- feedback -->
+      <rect x="40" y="205" width="200" height="66" rx="9" fill="#ffffff" stroke="#64748b"/>
+      <text x="140" y="231" text-anchor="middle" class="svg-text svg-mono">/feedback_vel</text>
+      <text x="140" y="250" text-anchor="middle" class="svg-small">底盘实测速度 → localization / arbiter</text>
+
+      <!-- planner -->
+      <rect x="45" y="334" width="230" height="62" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="160" y="360" text-anchor="middle" class="svg-text svg-mono">global_planner</text>
+      <text x="160" y="379" text-anchor="middle" class="svg-small">拓扑图 + Dijkstra · /global_planner/plan</text>
+
+      <!-- manager -->
+      <rect x="470" y="328" width="280" height="74" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="610" y="354" text-anchor="middle" class="svg-text svg-mono">navigation_manager</text>
+      <text x="610" y="373" text-anchor="middle" class="svg-small">/greenhouse_navigate 动作服务器</text>
+      <text x="610" y="391" text-anchor="middle" class="svg-small">任务编排 · 段派发 · 进度反馈 · 停止清理</text>
+
+      <!-- row adapter -->
+      <rect x="840" y="328" width="300" height="74" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="990" y="354" text-anchor="middle" class="svg-text svg-mono">row_nav_adapter</text>
+      <text x="990" y="373" text-anchor="middle" class="svg-small">/row_traverse 动作服务器</text>
+      <text x="990" y="391" text-anchor="middle" class="svg-small">入口预对齐 · 出口监督 · 安全兜底</text>
+
+      <!-- aisle -->
+      <rect x="265" y="460" width="245" height="68" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="387" y="486" text-anchor="middle" class="svg-text svg-mono">aisle_controller</text>
+      <text x="387" y="505" text-anchor="middle" class="svg-small">/aisle_follow_segment · 单轴状态机</text>
+      <text x="387" y="521" text-anchor="middle" class="svg-small">→ /global_motion_cmd (MotionCommand)</text>
+
+      <!-- legacy row -->
+      <rect x="820" y="455" width="330" height="78" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="985" y="480" text-anchor="middle" class="svg-text svg-mono">旧行导航栈（blueberry_row_navigation）</text>
+      <text x="985" y="499" text-anchor="middle" class="svg-small">row_perception（/row/observation） + row_navigation</text>
+      <text x="985" y="517" text-anchor="middle" class="svg-small">/cmd_vel 被 remap 为 /row_motion_cmd</text>
+
+      <!-- arbiter -->
+      <rect x="430" y="612" width="320" height="78" rx="9" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="590" y="639" text-anchor="middle" class="svg-text svg-mono">motion_arbiter</text>
+      <text x="590" y="658" text-anchor="middle" class="svg-small">唯一输出 /cmd_vel · 单轴约束 · 零速切换握手 · 安全锁存</text>
+      <text x="590" y="676" text-anchor="middle" class="svg-small">/motion_arbiter/select_source · clear_safety</text>
+
+      <!-- base -->
+      <rect x="880" y="614" width="230" height="70" rx="9" fill="#ffffff" stroke="#334155"/>
+      <text x="995" y="641" text-anchor="middle" class="svg-text svg-mono">底盘控制器</text>
+      <text x="995" y="660" text-anchor="middle" class="svg-small">订阅 /cmd_vel，回传 /feedback_vel</text>
+
+      <!-- arrows -->
+      <path d="M230 103 L292 103" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#ar1)"/>
+      <text x="261" y="96" text-anchor="middle" class="svg-small">原始 RTK</text>
+
+      <path d="M410 134 C 420 170, 500 175, 540 202" stroke="#1d4ed8" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="452" y="165" class="svg-small">/rtk/fix</text>
+
+      <path d="M240 238 L442 238" stroke="#475569" stroke-width="1.8" fill="none" marker-end="url(#ar1)"/>
+      <text x="340" y="231" text-anchor="middle" class="svg-small">反馈速度积分</text>
+
+      <path d="M600 271 L610 320" stroke="#047857" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="642" y="298" class="svg-small">/odometry/global · /localization/status</text>
+
+      <path d="M500 271 C 410 315, 360 385, 375 452" stroke="#047857" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar1b)"/>
+      <path d="M720 271 C 800 300, 900 305, 955 322" stroke="#047857" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar1b)"/>
+      <text x="760" y="288" class="svg-small">位姿/状态供执行器与适配层订阅</text>
+
+      <path d="M470 362 L282 362" stroke="#1d4ed8" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="375" y="354" text-anchor="middle" class="svg-small">PlanPath 服务请求</text>
+
+      <path d="M565 402 C 520 430, 480 445, 445 456" stroke="#1d4ed8" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="470" y="435" class="svg-small">FollowSegment</text>
+
+      <path d="M750 365 L832 365" stroke="#1d4ed8" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="790" y="357" text-anchor="middle" class="svg-small">TraverseRow</text>
+
+      <path d="M410 528 C 430 565, 480 590, 520 608" stroke="#6d28d9" stroke-width="1.8" fill="none" marker-end="url(#ar1)"/>
+      <text x="472" y="580" class="svg-small">/global_motion_cmd</text>
+
+      <path d="M985 533 L985 568 L730 568 L665 606" stroke="#6d28d9" stroke-width="1.8" fill="none" marker-end="url(#ar1)"/>
+      <text x="870" y="560" text-anchor="middle" class="svg-small">/row_motion_cmd</text>
+
+      <path d="M880 345 C 820 420, 740 520, 650 610" stroke="#b91c1c" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar1r)"/>
+      <text x="700" y="470" class="svg-small" fill="#b91c1c">/safety_cmd</text>
+
+      <path d="M610 402 L590 604" stroke="#1d4ed8" stroke-width="1.8" fill="none" marker-end="url(#ar1b)"/>
+      <text x="640" y="500" class="svg-small">select_source 服务</text>
+
+      <path d="M990 402 C 930 500, 800 590, 752 640" stroke="#1d4ed8" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar1b)"/>
+      <text x="940" y="545" class="svg-small">/custom_goal</text>
+      <text x="940" y="560" class="svg-small">(行导航 + ROW_LOCAL)</text>
+
+      <path d="M750 652 L872 652" stroke="#b91c1c" stroke-width="2" fill="none" marker-end="url(#ar1r)"/>
+      <text x="810" y="645" text-anchor="middle" class="svg-small">/cmd_vel</text>
+    </svg>
+    <figcaption>图 1：系统节点与主要接口。实线为控制/数据主链路，虚线为辅助订阅或安全/旁路链路。</figcaption>
+  </figure>
+
+  <h3>1.2 核心设计原则（先记住这五条）</h3>
+  <div class="grid two">
+    <div class="card">
+      <h4>1) 唯一输出：motion_arbiter</h4>
+      <p><code>/global_motion_cmd</code>、<code>/row_motion_cmd</code>、<code>/manual_cmd</code>、<code>/safety_cmd</code> 都不会直接到底盘；只有 <code>motion_arbiter</code> 向 <code>/cmd_vel</code> 发布速度。</p>
+    </div>
+    <div class="card">
+      <h4>2) 单轴运动 + 零速切换握手</h4>
+      <p>每次速度命令最多一个轴非零（X、Y、Z 三选一）。换控制源或换运动轴时，必须先等实测反馈速度归零若干周期，否则不切换，超时则锁存安全停车。</p>
+    </div>
+    <div class="card">
+      <h4>3) ROS-free 核心算法</h4>
+      <p><code>map_model</code>、<code>projection</code>、<code>ekf</code>、<code>cog</code>、<code>local_odometry</code>、<code>health</code>、<code>planner.planner</code>、<code>arbiter</code>、<code>aisle.state_machine</code>、<code>row_exit_supervisor</code> 都不依赖 ROS，可直接用 pytest 做纯逻辑验证；Node 类只做消息适配和循环调度。</p>
+    </div>
+    <div class="card">
+      <h4>4) 定位必须“带健康状态”</h4>
+      <p>定位不仅输出位姿，还输出四态健康（<code>VALID / DEGRADED / RECOVERING / INVALID</code>）和字段说明。执行器只接受可用的定位状态，并把降级状态转化为限速。</p>
+    </div>
+    <div class="card">
+      <h4>5) 所有循环频率可配置</h4>
+      <p>定位、仲裁、通道控制、行适配器、RTK 超时检查的循环频率全部来自 YAML 参数，可在不修改代码的情况下调整。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 2 模块总览 -->
+<section id="modules">
+  <h2>2. 模块总览与代码地图</h2>
+  <p>Python 源码位于 <code>blueberry_greenhouse_navigation/</code>，按职责划分为 8 个子包；配置在 <code>config/</code>，启动文件在 <code>launch/</code>，单元测试在 <code>test/</code>。</p>
+
+  <table>
+    <thead>
+      <tr><th style="width:150px">子包 / 模块</th><th style="width:230px">关键文件</th><th>核心职责</th><th style="width:190px">对外 ROS 接口</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>common</strong></td>
+        <td><code>constants.py</code><br><code>geometry.py</code><br><code>parameters.py</code><br><code>status_message.py</code></td>
+        <td>跨子包共享的常量、角度/四元数工具、参数声明与 dataclass 参数加载、旧导航状态 JSON 解析。</td>
+        <td>无（纯工具）</td>
+      </tr>
+      <tr>
+        <td><strong>map</strong></td>
+        <td><code>map_model.py</code><br><code>projection.py</code><br><code>map_node.py</code></td>
+        <td>温室地图数据模型、严格校验、拓扑节点/边生成与缓存；WGS84→ECEF→ENU 投影；地图快照发布服务。</td>
+        <td>节点 <code>global_map</code>；话题 <code>/global_map</code>；服务 <code>/global_map/get_map</code></td>
+      </tr>
+      <tr>
+        <td><strong>localization</strong></td>
+        <td><code>rtk_adapter_node.py</code><br><code>localization_node.py</code><br><code>ekf.py</code><br><code>cog.py</code><br><code>local_odometry.py</code><br><code>health.py</code></td>
+        <td>RTK 硬件适配；底盘速度积分；EKF 位置/航向融合；COG 航向初始化与观测；定位健康四态机；TF 与里程计输出。</td>
+        <td>节点 <code>rtk_adapter</code>、<code>blueberry_localization</code>；<code>/rtk/fix</code>、<code>/odometry/global</code>、<code>/odometry/local</code>、<code>/localization/status</code>、TF、<code>/localization/set_initial_heading</code></td>
+      </tr>
+      <tr>
+        <td><strong>planner</strong></td>
+        <td><code>planner.py</code><br><code>planner_node.py</code></td>
+        <td>地图拓扑图构建、动态起点接入、排除目标行、Dijkstra 最短路、边到段转换。</td>
+        <td>节点 <code>global_planner</code>；服务 <code>/global_planner/plan</code></td>
+      </tr>
+      <tr>
+        <td><strong>arbitration</strong></td>
+        <td><code>arbiter.py</code><br><code>arbiter_node.py</code></td>
+        <td>唯一速度出口；来源优先级与手动接管；单轴不变量；源/轴切换零速握手；命令超时与安全锁存。</td>
+        <td>节点 <code>motion_arbiter</code>；话题 <code>/global_motion_cmd</code>、<code>/row_motion_cmd</code>、<code>/manual_cmd</code>、<code>/safety_cmd</code>、<code>/cmd_vel</code>；服务 <code>/motion_arbiter/select_source</code>、<code>/motion_arbiter/clear_safety</code></td>
+      </tr>
+      <tr>
+        <td><strong>aisle</strong></td>
+        <td><code>state_machine.py</code><br><code>aisle_controller_node.py</code></td>
+        <td>公共通道直线段控制与原地对准；单轴状态机、加减速限制、横向纠偏、减速停车、目标检查与重试。</td>
+        <td>节点 <code>aisle_controller</code>；动作 <code>/aisle_follow_segment</code>；发布 <code>/global_motion_cmd</code></td>
+      </tr>
+      <tr>
+        <td><strong>row_adapter</strong></td>
+        <td><code>row_exit_supervisor.py</code><br><code>row_nav_adapter_node.py</code></td>
+        <td>把全局行段任务桥接到旧 <code>row_navigation</code>；入口校验与短距离预对齐；两层出口终止策略与安全兜底。</td>
+        <td>节点 <code>row_nav_adapter</code>；动作 <code>/row_traverse</code>；发布 <code>/custom_goal</code>、<code>/safety_cmd</code></td>
+      </tr>
+      <tr>
+        <td><strong>manager</strong></td>
+        <td><code>navigation_manager_node.py</code><br><code>manager_core.py</code><br><code>launch_helpers/global_stack.py</code></td>
+        <td>对外主任务入口；定位等待、调用规划、逐段派发动作、进度汇总、取消/失败清理；也支持单行局部的 <code>ROW_LOCAL</code> 模式；统一构造全局节点启动动作。</td>
+        <td>节点 <code>navigation_manager</code>；动作 <code>/greenhouse_navigate</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="small muted">另：<code>config/</code> 存 7 份配置（地图、定位、仲裁、通道、行适配、任务管理），<code>launch/greenhouse_navigation.launch.py</code> 为顶层启动入口。</p>
+</section>
+
+<!-- ============================================================ 3 common -->
+<section id="common">
+  <h2>3. common：共享常量、几何与参数工具</h2>
+  <p>这一层没有业务状态，也尽量不含 ROS 依赖（只有参数辅助函数接收 <code>node</code>）。它的价值是让所有子包使用同一套编号、同一套角度归一化规则和同一份参数加载方式，避免各处复制粘贴后产生偏差。</p>
+
+  <h3>3.1 <code>constants.py</code>：跨模块的统一“词汇表”</h3>
+  <div class="grid two">
+    <div class="card">
+      <h4>定位健康状态</h4>
+      <p><code>VALID = 0</code>，<code>DEGRADED = 1</code>，<code>RECOVERING = 2</code>，<code>INVALID = 3</code>。</p>
+      <p>下游判断时刻意利用大小关系：<code>state &lt;= DEGRADED</code> 表示可用于导航；<code>state &gt;= RECOVERING</code> 表示不可用。</p>
+    </div>
+    <div class="card">
+      <h4>RTK fix 类型</h4>
+      <p><code>NO_FIX = 0</code>，<code>SINGLE = 1</code>，<code>FLOAT = 2</code>，<code>FIXED = 3</code>。</p>
+      <p>默认 <code>require_rtk_fixed=true</code> 时，只有 FIXED（3）才算健康；否则提示 <code>RTK_FIX_TYPE</code>。</p>
+    </div>
+    <div class="card">
+      <h4>旧行导航状态 / 原因</h4>
+      <p>从 <code>blueberry_row_navigation.common.status</code> 导出 <code>NavState</code> 和 <code>Reason</code> 的字符串值，例如 <code>NAV_IDLE</code>、<code>NAV_SAFETY_STOP</code>、<code>REASON_GOAL_REACHED</code>、<code>REASON_ZERO_GOAL</code>。</p>
+    </div>
+    <div class="card">
+      <h4>任务反馈状态与 IDLE 源</h4>
+      <p><code>MANAGER_STATE_*</code> 是 <code>/greenhouse_navigate</code> 反馈中的阶段名；<code>IDLE_SOURCE = 255</code> 表示仲裁器空闲源（与 <code>MotionCommand</code> 源编号约定一致）。</p>
+    </div>
+  </div>
+
+  <h3>3.2 <code>geometry.py</code>：平面几何与四元数</h3>
+  <ul>
+    <li><code>wrap_to_pi(angle)</code>：<code>atan2(sin(a), cos(a))</code>，把任意角度归一到 <code>(-π, π]</code>。所有航向差、航向误差、四元数转 yaw 后比较都用它，避免 ±π 跳变。</li>
+    <li><code>clamp(v, low, high)</code>：限幅，用于速度上限、进度范围等。</li>
+    <li><code>yaw_from_quaternion(q)</code>：<code>atan2(2(wz + xy), 1 - 2(y² + z²))</code>，把 ROS 四元数转成平面 yaw。</li>
+    <li><code>yaw_to_quaternion(yaw)</code> / <code>yaw_to_quaternion_z_w(yaw)</code>：平面运动的四元数只有 z、w 分量，<code>z = sin(yaw/2)</code>，<code>w = cos(yaw/2)</code>。</li>
+  </ul>
+
+  <h3>3.3 <code>parameters.py</code>：参数声明与 dataclass 参数加载</h3>
+  <ul>
+    <li><code>declare_parameters(node, defaults)</code>：批量 <code>declare_parameter</code>；兼容旧式 <code>(default, kind)</code> 元组，只看默认值由 ROS 自己推断类型。</li>
+    <li><code>declare_dataclass_parameters(node, cls)</code>：按 dataclass 字段及其默认值逐项声明 ROS 参数（例如 <code>AisleParams</code>、<code>RowExitParams</code>）。</li>
+    <li><code>load_dataclass_parameters(node, cls)</code>：读取节点参数并按字段默认类型做转换（bool/int/float/str），再实例化 dataclass，之后由各 dataclass 的 <code>validate()</code> 做合法性检查。</li>
+  </ul>
+  <div class="note"><strong>为什么这样做：</strong>状态机算法类（如 <code>AisleStateMachine</code>）只接收 dataclass，不接触 ROS。Node 启动时把 YAML 参数装进 dataclass，既能校验，也方便单元测试里构造任意参数。</div>
+
+  <h3>3.4 <code>status_message.py</code>：解析旧行导航 JSON 状态</h3>
+  <p>旧 <code>row_navigation</code> 在 <code>/navigation/state</code> 发布 <code>std_msgs/String</code>，内容形如 <code>{"state": "IDLE", "reason": "GOAL_REACHED", "goal_seq": 12}</code>。本包提供：</p>
+  <ul>
+    <li><code>decode_json_object(text)</code>：安全解析 JSON，要求根是对象；坏 JSON 或数组返回 <code>None</code>。</li>
+    <li><code>parse_navigation_status(text, fallback_seq)</code>：提取 <code>state / reason / goal_seq</code>；若 <code>goal_seq</code> 缺失或非法，保留调用者传入的旧序号（避免“新目标是否被接受”的序号判断被一条坏消息打乱）。</li>
+  </ul>
+  <p>manager 和 row_adapter 都靠 <code>goal_seq</code> 的增加来判断 <code>row_navigation</code> 是否接受了刚发出的 <code>/custom_goal</code>。</p>
+</section>
+
+<!-- ============================================================ 4 map -->
+<section id="map">
+  <h2>4. map：地图模型、坐标投影与地图服务</h2>
+
+  <h3>4.1 地图数据模型 <code>map_model.py</code></h3>
+  <p>地图是人工维护的 YAML，结构如下：</p>
+<pre><code>greenhouse:
+  frame_id: map
+  origin_lla: [lat, lon, alt]        # ENU 原点（WGS84）
+  aisles:
+    - id: aisle_A
+      start: [x, y]
+      end:   [x, y]
+      width: 1.8
+      reference_yaw: 0.0
+      entry_tolerance: 0.15
+    - id: aisle_B ...
+  rows:
+    - id: row_01
+      entry_A: [x, y]
+      entry_B: [x, y]
+      heading_A_to_B: 0.0
+      heading_B_to_A: 3.14159
+      row_width: 1.5
+      traversable: true</code></pre>
+
+  <h4>三个核心数据类</h4>
+  <ul>
+    <li><strong><code>Aisle</code></strong>：一条有宽度的参考直线。提供 <code>length</code>、<code>direction</code>、<code>unit</code>（参考方向单位向量）、<code>normal</code>（左法向 <code>(-uy, ux)</code>）、<code>project(point)</code> 返回沿线的 <code>s</code> 与带符号横向偏移、<code>projected_point(point)</code> 返回点在中心线上的投影、<code>lateral_distance</code>、<code>contains</code>。所有“是否在通道内 / 距中心线多远 / 沿通道多长”都基于同一套投影。</li>
+    <li><strong><code>Row</code></strong>：种植行只知道两个端点 <code>entry_A/entry_B</code>、两个方向航向、宽度与是否可通行；<code>entry(side)</code> / <code>heading(side)</code> 按 <code>A/B</code> 取值，<code>opposite_side</code> 反转。</li>
+    <li><strong><code>GreenhouseMap</code></strong>：聚合通道和行，并自动生成拓扑节点：
+      <ul>
+        <li>行的排序：按各行 <code>entry_A</code> 在 <code>aisle_A</code> 上的沿线投影 <code>s</code> 排序（同位置按 row_id 字典序），生成 <code>A1…An</code>（入口 A 侧节点）和 <code>B1…Bn</code>（入口 B 侧节点）。</li>
+        <li><code>nodes()</code>：节点 ID → 坐标。</li>
+        <li><code>aisle_edges()</code>：每条通道上相邻入口节点按沿线位置排序后，两两相邻形成链式通道边（只连接相邻节点，不跳连）。</li>
+        <li><code>row_edges()</code>：每条可通行行的 <code>A_i ↔ B_i</code> 边；不可通行的行不生成边，且结果带签名缓存。</li>
+        <li>大量用 <code>@cached_property</code> 缓存排序、索引和坐标，避免每次规划重复排序。</li>
+      </ul>
+    </li>
+  </ul>
+
+  <div class="key">
+    <strong>节点命名原理：</strong>节点不是任意编号，而是“行入口在通道上的位置顺序”。这样通道边天然按物理相邻关系串联，规划器只靠地图几何就能构造出一张没有交叉、无跳跃的网格拓扑图：<code>A1—A2—…—An</code> 沿 <code>aisle_A</code>，<code>B1—B2—…—Bn</code> 沿 <code>aisle_B</code>，<code>A_i—B_i</code> 穿过第 i 行。
+  </div>
+
+  <h4>为什么要严格校验？</h4>
+  <p><code>parse_map()</code> 对每个字段做类型与有限性检查（拒绝 NaN/Inf），然后 <code>validate()</code> 汇总错误并一次性抛出 <code>MapValidationError</code>：</p>
+  <ul>
+    <li>必须有且仅有 <code>aisle_A</code> 和 <code>aisle_B</code> 两条通道，长度 &gt; 0、宽度 &gt; 0、<code>entry_tolerance ≥ 0</code>；</li>
+    <li><code>reference_yaw</code> 与通道实际方向夹角 ≤ 0.05 rad（默认容差）；</li>
+    <li>至少一条行；行两端点不能重合、宽度 &gt; 0、两个方向航向分别与实际 A→B / B→A 方向对齐 ≤ 0.05 rad；</li>
+    <li>每行 <code>entry_A</code> 必须投影在 <code>aisle_A</code> 的容差范围内，<code>entry_B</code> 同理投影在 <code>aisle_B</code>；</li>
+    <li>坐标必须是有限数。校验失败时节点启动即失败，避免带病地图在运行时产生危险路径。</li>
+  </ul>
+
+  <h3>4.2 坐标投影 <code>projection.py</code>：WGS84 → ECEF → ENU</h3>
+  <p>RTK 原始数据通常是 WGS84 经纬度（度）和海拔（米），而地图、规划、控制都在以 <code>origin_lla</code> 为原点的局部 ENU（东-北-天）平面坐标系中。这里没有使用“每度约多少米”的近似，而是走了严格的 ECEF 中间步骤：</p>
+
+  <ol class="steps">
+    <li><strong>LLA → ECEF</strong>：WGS84 椭球参数 <code>a = 6378137 m</code>，<code>f = 1/298.257223563</code>，<code>e² = f(2-f)</code>。先算卯酉圈半径 <code>N = a / sqrt(1 - e² sin²φ)</code>，然后
+      <div class="callchain">x = (N + h) cosφ cosλ
+y = (N + h) cosφ sinλ
+z = (N(1 - e²) + h) sinφ</div>
+      其中 φ 为纬度、λ 为经度（弧度）、h 为海拔。
+    </li>
+    <li><strong>ECEF → ENU</strong>：在原点处按纬度/经度构造正交旋转矩阵（东、北、天三个基向量），把“当前 ECEF − 原点 ECEF”投影到三个轴上：
+      <div class="callchain">east  = -sinλ·dx + cosλ·dy
+north = -sinφ cosλ·dx - sinφ sinλ·dy + cosφ·dz
+up    =  cosφ cosλ·dx + cosφ sinλ·dy + sinφ·dz</div>
+    </li>
+    <li><strong>逆变换 ENU → LLA</strong>：旋转矩阵是正交矩阵，逆矩阵就是转置，因此可直接由 ENU 恢复 ECEF 位移，再用迭代法反解纬度/经度/海拔（<code>ecef_to_lla</code> 最多 12 次迭代，收敛阈值 1e-13 rad）。</li>
+    <li><strong><code>EnuProjector</code></strong>：构造时预计算原点 ECEF 和旋转矩阵，之后每个 RTK 点只需一次 LLA→ECEF 和一次矩阵乘法。RTK 适配器用它把每个 NavSatFix 实时投影到地图 ENU。</li>
+  </ol>
+  <div class="note"><strong>原理小结：</strong>经线在高纬度会汇聚，直接“经纬度乘常数”会产生随纬度变化的尺度误差；通过 ECEF 和局部切平面旋转，几十米范围内可得到毫米级一致的欧氏坐标，并且 <code>EnuProjector</code> 把原点常量复用，兼顾准确与实时性。</div>
+
+  <h3>4.3 地图服务节点 <code>map_node.py</code></h3>
+  <p><code>GlobalMapNode</code> 启动时用 <code>load_map(map_file)</code> 加载并校验地图，然后把 <code>GreenhouseMap.to_dict()</code> 序列化为 JSON（包含 <code>frame_id、origin_lla、aisles、rows、nodes、row_order</code>）：</p>
+  <ul>
+    <li>发布话题 <code>/global_map</code>（<code>std_msgs/String</code>），QoS 为 <code>RELIABLE + TRANSIENT_LOCAL + KEEP_LAST(1)</code>。发布一次即可，晚加入的订阅者也能收到最后一份快照，所以不需要周期重发定时器。</li>
+    <li>提供 <code>/global_map/get_map</code> 服务，调用时再发布一次并返回 <code>map_json</code>、<code>frame_id</code>。</li>
+    <li><strong>重要现状：</strong><code>map_node</code> 是全局地图的统一对外提供者；而 planner、manager、row_adapter、rtk_adapter 在各自启动时也会通过同一个 <code>map_file</code> 参数直接本地加载地图，因此运行时不强依赖话题通信。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 5 localization -->
+<section id="localization">
+  <h2>5. localization：单天线 RTK 定位与健康管理</h2>
+
+  <p>
+    单天线 RTK 只能直接给出位置，不能直接给出可靠的航向；而温室通道控制需要平面位姿 <code>(x, y, yaw)</code> 和可信度。
+    本模块的组合方案是：<strong>RTK 定位 + 底盘反馈速度航位推算 + 3 状态 EKF + COG（Course Over Ground）航向观测 + 健康状态机</strong>。
+  </p>
+
+  <div class="grid two">
+    <div class="card">
+      <h4><code>rtk_adapter</code></h4>
+      <p>把不同硬件消息统一为 <code>RtkFix</code>，处理 ENU 投影、协方差和超时。</p>
+    </div>
+    <div class="card">
+      <h4><code>local_odometry</code></h4>
+      <p>在 <code>odom</code> 坐标系中连续积分底盘速度，输出无跳变的局部位姿，并生成 <code>odom→base_link</code> TF。</p>
+    </div>
+    <div class="card">
+      <h4><code>ekf</code></h4>
+      <p>维护全局 <code>map</code> 坐标系下的 <code>(x, y, yaw)</code> 和协方差；速度预测、RTK 位置更新、COG 航向更新。</p>
+    </div>
+    <div class="card">
+      <h4><code>cog + health</code></h4>
+      <p>用运动直线段估计全局航向；多维检查输出四态健康，为下游提供降级/失效/恢复门控。</p>
+    </div>
+  </div>
+
+  <h3>5.1 <code>rtk_adapter_node.py</code>：硬件隔离与数据归一化</h3>
+  <p>导航核心只认识 <code>blueberry_navigation_interfaces/RtkFix</code>（字段：<code>header、valid、fix_type、x、y、z、covariance[9]</code>）。但现场不同硬件/仿真器给出的“定位数据”格式并不一样，常见就是下面两种，适配器通过参数 <code>input_mode</code> 二选一，把它们的输出统一成 <code>RtkFix</code>。</p>
+
+  <h4>输入到底是什么数据？</h4>
+  <table>
+    <thead><tr><th style="width:170px">模式</th><th style="width:250px">订阅的 ROS 消息</th><th>数据长什么样</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>input_mode=<br>navsatfix</code></td>
+        <td>话题 <code>/rtk/navsatfix</code><br>类型 <code>sensor_msgs/NavSatFix</code></td>
+        <td>卫星定位模块/RTK 接收机直接输出的<strong>经纬度</strong>：<code>latitude</code>、<code>longitude</code>（WGS84 十进制度）和 <code>altitude</code>（米）。例如 <code>latitude=30.123456, longitude=120.123456, altitude=10.0</code>。此外还有定位状态 <code>status.status</code>、3×3 位置协方差 <code>position_covariance[9]</code> 和协方差类型 <code>position_covariance_type</code>。这是真实 RTK 硬件最常见的输入。</td>
+      </tr>
+      <tr>
+        <td><code>input_mode=<br>planar</code></td>
+        <td>话题 <code>/rtk/pose</code><br>类型 <code>geometry_msgs/PoseWithCovarianceStamped</code></td>
+        <td>已经是<strong>局部平面坐标</strong>的位置：<code>pose.pose.position.x/.y/.z</code> 直接就是地图 ENU 坐标系下的“东、北、天”米数（例如 <code>x=1.70, y=-8.0</code>），不需要做经纬度投影。常见于 Gazebo/仿真器直接发布“真值位姿”，或某些驱动已经做好坐标转换的情况。协方差是 6×6 行优先数组 <code>pose.covariance[36]</code>。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <strong>当前工程实际用哪个？</strong>
+    <code>config/localization.yaml</code> 中写的是 <code>input_mode: navsatfix</code>，所以默认只监听 <code>/rtk/navsatfix</code>，另一个 <code>/rtk/pose</code> 分支不会生效；只有把 <code>input_mode</code> 改成 <code>planar</code> 时才会订阅平面位姿话题。两种模式不会同时工作，只选一个。
+  </div>
+
+  <div class="warn">
+    <strong>改用 <code>input_mode=planar</code> 时地图怎么配？</strong>
+    YAML 的结构、校验规则和必填字段完全不变，仍然需要 <code>frame_id</code>、<code>origin_lla</code>、两条通道 <code>aisle_A/aisle_B</code> 和若干 <code>rows</code>。区别在于<strong>坐标含义</strong>：<code>/rtk/pose</code> 里的 <code>x/y</code> 会被适配器原样当作地图平面坐标（<code>map</code> 系）使用，不会再做经纬度投影，所以地图 YAML 中所有 <code>start/end/entry_A/entry_B</code> 必须与 <code>/rtk/pose</code> 使用同一个平面坐标系和原点（例如仿真世界坐标系）；如果输入是相对 <code>odom</code> 或其他未对齐坐标系的位姿，需要先转换成 map 系。另外，即使 planar 模式不做投影，<code>rtk_adapter</code> 启动时仍会加载地图并构造 <code>EnuProjector</code>，因此 <code>origin_lla</code> 仍要填写合法的三分量（经纬度范围合法、有限），可以填实际温室位置或任意合法占位值；同时把 <code>localization.yaml</code> 中 <code>rtk_adapter.input_mode</code> 改为 <code>planar</code> 并确认 <code>planar_topic=/rtk/pose</code>。
+  </div>
+
+  <div class="warn">
+    <strong>常见误解：planar 模式下 <code>origin_lla</code> 没用，但地图和行入口仍以它为原点？</strong>
+    这句话只对了一半，关键要分清 <strong>“不参与计算”</strong> 和 <strong>“地图坐标以它为原点”</strong>：
+    <ul>
+      <li><strong>“<code>origin_lla</code> 不参与平面坐标计算”是对的。</strong>planar 分支直接把 <code>/rtk/pose</code> 的 <code>x/y/z</code> 原样写进 <code>RtkFix</code>，不调用 <code>EnuProjector</code>；修改 <code>origin_lla</code> 不会改变适配器输出的任何坐标，也不会平移、旋转地图上的任何点。它仍会被加载和校验，只是因为启动时总会构造 <code>EnuProjector</code>，且 YAML schema 要求该字段合法。</li>
+      <li><strong>“地图坐标系仍以 <code>origin_lla</code> 为原点、行入口由它推算出来”是不对的。</strong>地图 YAML 里的 <code>start/end/entry_A/entry_B</code> 是<strong>写死的显式平面坐标</strong>，代码不会拿 <code>origin_lla</code> 去反推、平移或生成这些数值。只有 <code>input_mode=navsatfix</code> 时，<code>EnuProjector</code> 才会把经纬度投影成“相对 <code>origin_lla</code> 的东/北/天米数”，所以 navsatfix 模式下地图坐标的物理含义才是“相对 <code>origin_lla</code> 的 ENU 坐标”。</li>
+      <li><strong>planar 模式下地图坐标系的原点由输入数据源决定。</strong>例如 <code>/rtk/pose</code> 来自 Gazebo 真值，那么原点就是仿真世界原点；来自 <code>odom</code>，原点就是 <code>odom</code> 原点。只有当 <code>/rtk/pose</code> 的发布者自己也输出“以 <code>origin_lla</code> 为零点的 ENU 坐标”时，地图坐标才会看起来仍然相对 <code>origin_lla</code>；这是输入源与 YAML 约定一致的结果，不是适配器用 <code>origin_lla</code> 算出来的。</li>
+    </ul>
+    <p><strong>用一组数字看区别：</strong>假设地图 YAML 中某个行入口坐标写的是 <code>x=1.7, y=-8.0</code>。</p>
+    <ul>
+      <li><code>navsatfix</code>：<code>origin_lla=[30.123456, 120.123456, 10.0]</code> 代表该本地 ENU 的原点；RTK 实测到某个点比这个经纬度原点向东 1.7 m、向北 -8.0 m，<code>EnuProjector</code> 投影后得到 <code>(1.7, -8.0)</code>，正好与 YAML 对应。</li>
+      <li><code>planar</code>：<code>/rtk/pose</code> 直接发来 <code>x=1.7, y=-8.0</code>，适配器原样转发，与 YAML 对应。若同一个点在仿真世界里是 <code>(5.0, 2.0)</code>，那么 YAML 必须写成 <code>(5.0, 2.0)</code>；继续写 <code>(1.7, -8.0)</code> 就会错位，而且改 <code>origin_lla</code> 也不能修正它。</li>
+    </ul>
+    <p><strong>一句话记忆：</strong><code>navsatfix</code>：<code>origin_lla</code> 参与投影，地图坐标 = 相对 <code>origin_lla</code> 的 ENU；<code>planar</code>：<code>origin_lla</code> 仅必填校验（构造但不使用），地图坐标 = 与 <code>/rtk/pose</code> 同一坐标系的显式数值，与 <code>origin_lla</code> 没有计算关系。</p>
+  </div>
+
+  <h4>适配器对两种输入分别做了什么</h4>
+  <ul>
+    <li><strong><code>input_mode=navsatfix</code></strong>：
+      <ol>
+        <li>检查 <code>status.status == -1</code>（NO_FIX）或经纬高是否为 NaN/Inf，异常则发布 <code>valid=False, fix_type=0</code>。</li>
+        <li>用地图 <code>origin_lla</code> 构造的 <code>EnuProjector</code>，把 <code>(latitude, longitude, altitude)</code> 投到局部 ENU，得到米制的 <code>east/north/up</code>（对应 <code>RtkFix.x/y/z</code>）。</li>
+        <li>取协方差：若 <code>position_covariance_type &gt; 0</code>，从 9 个元素里取索引 0(xx)、1(xy)、4(yy)、8(zz)；否则按 fix_type 填默认值（默认质量好的填 0.0004 m²，否则 0.04 m²）。<code>r_xx/r_yy</code> 至少钳到 <code>1e-9</code>。</li>
+        <li>默认把 <code>fix_type</code> 设为参数 <code>navsat_fix_type</code>（配置为 3 = FIXED）。但如果水平协方差和 <code>r_xx + r_yy</code> 超过 <code>navsat_float_covariance_threshold</code>（默认 0.01 m²），就强制降为 <code>min(fix_type, 2)</code>（2 = FLOAT）——意思是“虽然驱动说是固定解，但协方差显示精度不够，按浮点解对待”。</li>
+      </ol>
+    </li>
+    <li><strong><code>input_mode=planar</code></strong>：
+      <ol>
+        <li>检查 <code>pose.pose.position.x/y/z</code> 是否为有限数。</li>
+        <li>坐标直接使用，不做 ENU 投影（它本来就应在 <code>map</code>/ENU 系）。</li>
+        <li>从 36 个协方差元素里取 x 方差(0)、xy(1)、yx(6)、y 方差(7)、z 方差(14)；无效/非正时填默认值 0.0004。若 <code>r_xx + r_yy</code> 超阈值，同样把 <code>fix_type</code> 降为 <code>min(planar_fix_type, 2)</code>。</li>
+      </ol>
+    </li>
+  </ul>
+
+  <h4>为什么要有 fix_type 和协方差？</h4>
+  <p><code>fix_type</code> 表示 RTK 解算质量等级：<code>0=NO_FIX（无解）</code>、<code>1=SINGLE（单点）</code>、<code>2=FLOAT（浮点解，厘米~分米级）</code>、<code>3=FIXED（固定解，厘米级以下）</code>。本包健康机默认 <code>require_rtk_fixed=true</code>，只接受 3；所以适配器一旦因协方差过大把 3 降成 2，健康机就会判为 <code>RTK_FIX_TYPE</code> 异常（短暂容忍为 DEGRADED，持续超时转 INVALID），从而阻止控制器使用高不确定度定位。协方差则告诉 EKF 这次位置观测“有多可信”，EKF 会按协方差大小自动调节修正权重。</p>
+
+  <h4>统一后的输出 <code>RtkFix</code> 示例</h4>
+  <div class="callchain">RtkFix:
+  header.frame_id = "map"
+  valid            = true        # 数据是否有效；超时/无解时为 false
+  fix_type         = 3           # 0..3，如上
+  x, y, z          = east, north, up  # 米，已在地图 ENU 系
+  covariance[9]    = [r_xx, r_xy, 0,
+                      r_xy, r_yy, 0,
+                      0,    0,    r_zz]   # 行优先 3×3</div>
+  <p>这样无论底层是经纬度 RTK 还是平面真值，<code>blueberry_localization</code> 都只需订阅 <code>/rtk/fix</code>，通过 <code>fix_type</code>、<code>valid</code>、<code>x/y</code> 和 <code>covariance</code> 工作。</p>
+  <p>
+    原点来源：若提供 <code>map_file</code>，读取地图的 <code>origin_lla</code>；否则使用参数 <code>origin_lla</code>。顶层 launch 会传入 <code>map_file</code>，在 <code>navsatfix</code> 模式下保证 RTK 适配器和地图使用同一投影原点；在 <code>planar</code> 模式下该原点只用于构造 <code>EnuProjector</code> 和参数校验，不参与坐标转换。
+  </p>
+  <p>
+    适配器有一个 <code>publish_rate</code>（配置 10 Hz）定时器，只做<strong>超时检查</strong>：输入样本本身是收到就立即转发；如果超过 <code>timeout</code>（0.5 s）没有新输入，就发布一条 <code>valid=False, fix_type=0</code> 的 <code>RtkFix</code>，让定位层感知 RTK 超时。
+  </p>
+
+  <h3>5.2 <code>local_odometry.py</code>：无跳变局部里程计</h3>
+  <p>局部里程计在 <code>odom</code> 坐标系中只靠底盘反馈速度 <code>(vx, vy, wz)</code> 做航位推算（dead reckoning），不接收 RTK 修正，因此连续、无跳变，适合作为 TF 链中 <code>odom→base_link</code> 的平滑层。</p>
+
+  <h4>算法步骤</h4>
+  <ol>
+    <li><strong>死区与滑移标定</strong>：<code>effective_velocity</code> 对每个轴做 <code>|v| &lt; deadband</code> 置零，再乘 <code>k_slip_x / k_slip_y / k_slip_yaw</code> 修正轮系实际滑移比例。</li>
+    <li><strong>航向梯形积分</strong>：<code>ψ_new = wrap(ψ + 0.5·(ω_prev + ω)·dt)</code>。</li>
+    <li><strong>速度旋转</strong>：把车体系速度旋转到当前局部坐标系：
+      <div class="callchain">vx_local = cosψ · vx - sinψ · vy
+vy_local = sinψ · vx + cosψ · vy</div>
+    </li>
+    <li><strong>位置梯形积分</strong>：<code>x += 0.5·(vx_prev + vx_local)·dt</code>，<code>y</code> 同理；保存本周期速度作为下一周期“前值”。</li>
+    <li>输入含 NaN/Inf 或 <code>dt ≤ 0</code> 时直接忽略；<code>reset()</code> 可重置位姿并把历史速度清零，防止跨段积分突变。</li>
+  </ol>
+  <div class="note"><strong>为什么同时要有 odom 和 map 两套坐标？</strong>局部里程计平滑连续但会漂移；EKF 全局位姿由 RTK 修正，可能因重新捕获而跳变。导航控制与规划使用 <code>map</code> 系的全局位姿；TF 则通过 <code>map→odom</code> 吸收两者差值，使 <code>map→base_link</code> 等于全局位姿、<code>odom→base_link</code> 等于局部位姿。</div>
+
+  <h3>5.3 <code>ekf.py</code>：3 状态扩展卡尔曼滤波</h3>
+  <p>状态向量是平面位姿 <code>X = [x, y, ψ]ᵀ</code>，协方差矩阵 <code>P</code> 为 3×3 对称矩阵。用纯 Python 实现，显式保存 9 个元素，并对称化、检查有限性、把对角线方差下限钳到 1e-12，避免数值漂移。</p>
+
+  <h4>① 预测（Predict）：把速度积分成先验</h4>
+  <p>输入是标定后的车体系速度 <code>(vx, vy, ω)</code> 和 <code>dt</code>，先转到地图系：</p>
+  <div class="callchain">vx_map = cosψ·vx − sinψ·vy
+vy_map = sinψ·vx + cosψ·vy
+x' = x + vx_map·dt,  y' = y + vy_map·dt,  ψ' = wrap(ψ + ω·dt)</div>
+  <p>协方差按线性化状态转移 <code>P ← F P Fᵀ + Q</code> 传播，其中 <code>F</code> 对 yaw 求导得到：</p>
+  <div class="callchain">F = [[1, 0, −vy_map·dt],
+     [0, 1,  vx_map·dt],
+     [0, 0,  1        ]]
+Q = diag(q_xy, q_xy, q_yaw) · dt</div>
+  <p>代码用展开的解析式一次算出 <code>P</code> 的对称分量，再叠加过程噪声。过程噪声对应模型误差（轮子打滑、速度积分误差）。</p>
+
+  <h4>② 位置更新（Update Position）：RTK 直接观测 x、y</h4>
+  <p>观测矩阵 <code>H = [I₂ 0]</code>，观测噪声协方差为 RTK 提供的 <code>R = [[r_xx, r_xy], [r_xy, r_yy]]</code>：</p>
+  <div class="callchain">新息 i = z − [x, y]ᵀ
+S = H P Hᵀ + R = [[P00+rxx, P01+rxy],
+                 [P10+rxy, P11+ryy]]
+K = P Hᵀ S⁻¹
+X ← X + K·i
+P ← (I − K H) P</div>
+  <p>由于 <code>H</code> 只取前两维，3×3 的 <code>P</code> 更新中 <code>ψ</code> 与 <code>x,y</code> 的交叉协方差会让位置修正也轻微影响航向估计（前提是之前存在相关性）；位置协方差直观反映当前定位精度。</p>
+
+  <h4>③ 航向更新（Update Heading）：COG 作为标量观测</h4>
+  <p>观测矩阵 <code>H = [0, 0, 1]</code>，卡尔曼增益为 <code>K = P Hᵀ / (P₂₂ + Rψ)</code>，航向新息需要 <code>wrap_to_pi(zψ − ψ)</code> 处理角度周期性，再更新状态和协方差。</p>
+
+  <h4>④ 新息门控（Outlier Gating）</h4>
+  <p>位置 RTK 到来时，在更新前先算两个指标：</p>
+  <ul>
+    <li><strong>欧氏跳变</strong>：<code>jump = ||z_base − [x,y]|| &gt; max_position_jump</code>（默认 0.40 m）；</li>
+    <li><strong>马氏距离平方</strong>：<code>iᵀ S⁻¹ i &gt; max_innovation_chi2</code>（默认 9.21，对应二维卡方约 99% 置信界）。</li>
+  </ul>
+  <p>任一超限就判定为离群点并拒绝本次更新，同时记录 <code>last_jump_time</code> 供健康机标记 <code>RTK_JUMP</code>。如果不做门控，一次飞点会把全局位姿和执行中的控制器一起拉偏。</p>
+
+  <h3>5.4 <code>cog.py</code>：利用运动轨迹估计航向</h3>
+  <p>单天线 RTK 在静止时无法确定车头方向；但只要机器人沿直线运动，RTK 历史点连线的方向就是运动方向，再结合局部里程计相对转角即可反推出全局车头航向。COG 模块只负责“从滑动窗口 RTK 点列中估计轨迹主方向”：</p>
+
+  <ol class="steps">
+    <li><strong>保存滑动窗口</strong>：<code>add(stamp, x, y, local_psi)</code> 存入 RTK 天线平面坐标和当时的局部里程计 yaw；淘汰早于 <code>max_age</code>（默认 2.5 s）的样本。</li>
+    <li><strong>选基线</strong>：从旧到新找与最新点距离 ≥ <code>min_baseline</code>（0.30 m）且局部航向变化 ≤ <code>max_yaw_change</code>（0.15 rad）的样本，优先取<strong>最长可用基线</strong>，因为位置噪声对长基线的角度影响更小。</li>
+    <li><strong>主方向拟合（PCA）</strong>：对从所选基线点到最新点的所有“近似直线段”样本计算协方差 <code>Sxx、Syy、Sxy</code>，主方向角为
+      <div class="callchain">θ = 0.5 · atan2(2·Sxy, Sxx − Syy)</div>
+      主方向本身有 π 周期性，因此用“最新点 − 基线点”的位移向量判断正反，若点积为负则 <code>θ += π</code>。
+    </li>
+    <li><strong>回退</strong>：只剩两个点时退化为两点 <code>atan2(dy, dx)</code>；找不到可用基线返回 <code>None</code>（宁可没有观测，也不用噪声主导的短基线）。</li>
+    <li>输出 <code>CogEstimate(heading, baseline, local_yaw_change)</code>。定位节点再用 <code>heading − local_yaw_change</code> 还原全局车头航向，并将方差设为 <code>max(cog_min_variance, 2σ_rtk² / baseline²)</code>，基线越长方差越小。</li>
+  </ol>
+  <div class="note"><strong>运动门控：</strong>只有当前速度满足前进分量足够大、横向速度和角速度足够小（<code>motion_gate()</code>）时才用 COG。转弯或横移时轨迹方向不等于车头方向，强行更新会污染航向。</div>
+
+  <h3>5.5 <code>health.py</code>：定位健康四态状态机</h3>
+  <p>健康机把多维异常综合成下游能直接使用的四个状态：</p>
+  <table>
+    <thead><tr><th style="width:120px">状态</th><th>含义</th><th>下游行为</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag green">VALID</span></td><td>所有维度健康。</td><td>正常导航。</td></tr>
+      <tr><td><span class="tag amber">DEGRADED</span></td><td>刚出现异常，仍在 <code>transient_hold_duration</code>（默认 1.5 s）的容忍窗口内，保留可用但降级。</td><td>规划/任务允许；通道控制按 <code>degraded_speed_scale</code>（默认 0.5）限速。</td></tr>
+      <tr><td><span class="tag violet">RECOVERING</span></td><td>异常消失，正在观察恢复是否稳定（默认需连续健康 3.0 s）。</td><td>视为不可用，执行器拒绝或等待。</td></tr>
+      <tr><td><span class="tag red">INVALID</span></td><td>不可用（尚未获得 RTK / 反馈超时 / 航向未初始化 / 持续异常）。</td><td>任务等待超时失败；执行器中止。</td></tr>
+    </tbody>
+  </table>
+
+  <h4>检查优先级与规则</h4>
+  <ol>
+    <li><strong>反馈速度超时</strong>（<code>feedback_age &gt; max_feedback_age</code>，默认 0.30 s）或非有限值 → 直接 <code>INVALID</code>，消息 <code>FEEDBACK_TIMEOUT</code>，清空异常/恢复计时。</li>
+    <li><strong>航向未初始化</strong> → 直接 <code>INVALID</code>，<code>HEADING_NOT_INITIALIZED</code>。</li>
+    <li>依次检查以下异常，返回第一个原因：
+      <ul>
+        <li><code>fix_type</code> 不满足（默认必须是 <code>FIXED</code>）→ <code>RTK_FIX_TYPE</code>；</li>
+        <li>RTK 数据年龄超过 <code>max_pose_age</code>（0.30 s）→ <code>RTK_TIMEOUT</code>；</li>
+        <li>近期发生跳变拒绝（<code>jump_recent</code>）→ <code>RTK_JUMP</code>；</li>
+        <li>位置方差和 <code>P00 + P11</code> 超过 <code>max_position_covariance</code>（0.05）→ <code>POSITION_COVARIANCE</code>；</li>
+        <li>航向方差 <code>P22</code> 超过 <code>max_yaw_covariance</code>（0.01）→ <code>YAW_COVARIANCE</code>。</li>
+      </ul>
+    </li>
+    <li>无异常时：<code>INVALID → RECOVERING</code>（记录恢复起点），持续健康满 <code>recovery_stable_duration</code> 才进入 <code>VALID</code>；<code>RECOVERING</code> 期间再次异常立即退回 <code>INVALID</code>。</li>
+    <li><code>VALID</code> 出现异常时先进入 <code>DEGRADED</code>，记录 <code>anomaly_start</code>；持续时间不超过 <code>transient_hold_duration</code> 保持 <code>DEGRADED</code>（消息前缀 <code>TRANSIENT_HOLD:</code>），超过则升级为 <code>INVALID</code>。</li>
+  </ol>
+
+  <figure class="flow">
+    <svg viewBox="0 0 1020 460" role="img" aria-label="定位健康状态机图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar2g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+        </marker>
+        <marker id="ar2r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+        <marker id="ar2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+        </marker>
+      </defs>
+      <text x="20" y="28" class="svg-title">LocalizationHealth 状态转移（箭头旁为触发条件）</text>
+
+      <rect x="45" y="95" width="180" height="72" rx="10" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="135" y="123" text-anchor="middle" class="svg-text svg-mono">INVALID</text>
+      <text x="135" y="143" text-anchor="middle" class="svg-small">初始状态 · 不可用</text>
+
+      <rect x="425" y="95" width="200" height="72" rx="10" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="525" y="123" text-anchor="middle" class="svg-text svg-mono">RECOVERING</text>
+      <text x="525" y="143" text-anchor="middle" class="svg-small">观察恢复是否稳定</text>
+
+      <rect x="805" y="95" width="180" height="72" rx="10" fill="#e6f7f0" stroke="#047857"/>
+      <text x="895" y="123" text-anchor="middle" class="svg-text svg-mono">VALID</text>
+      <text x="895" y="143" text-anchor="middle" class="svg-small">正常可用</text>
+
+      <rect x="405" y="310" width="240" height="78" rx="10" fill="#fff4e0" stroke="#b45309"/>
+      <text x="525" y="338" text-anchor="middle" class="svg-text svg-mono">DEGRADED</text>
+      <text x="525" y="357" text-anchor="middle" class="svg-small">短期容忍：保留可用但限速</text>
+      <text x="525" y="373" text-anchor="middle" class="svg-small">（transient_hold_duration）</text>
+
+      <!-- transitions -->
+      <path d="M225 131 L415 131" stroke="#047857" stroke-width="1.8" fill="none" marker-end="url(#ar2g)"/>
+      <text x="320" y="121" text-anchor="middle" class="svg-small">全部检查通过</text>
+      <text x="320" y="150" text-anchor="middle" class="svg-small">（异常已消失）</text>
+
+      <path d="M625 131 L795 131" stroke="#047857" stroke-width="1.8" fill="none" marker-end="url(#ar2g)"/>
+      <text x="710" y="118" text-anchor="middle" class="svg-small">连续健康 ≥ 3.0 s</text>
+      <text x="710" y="151" text-anchor="middle" class="svg-small">→ VALID</text>
+
+      <path d="M525 167 L525 300" stroke="#b91c1c" stroke-width="1.8" fill="none" marker-end="url(#ar2r)"/>
+      <text x="535" y="225" class="svg-small" fill="#b91c1c">恢复期间再次异常</text>
+
+      <path d="M895 167 L895 245 L650 245 L650 305" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#ar2a)"/>
+      <text x="770" y="237" text-anchor="middle" class="svg-small" fill="#b45309">出现异常 → DEGRADED</text>
+
+      <path d="M405 350 L235 350 L235 148 L40 148 L40 131 L38 131" stroke="#b91c1c" stroke-width="1.8" fill="none" marker-end="url(#ar2r)"/>
+      <text x="280" y="340" text-anchor="middle" class="svg-small" fill="#b91c1c">异常持续 &gt; 1.5 s → INVALID</text>
+
+      <path d="M645 340 L760 340 L760 170" stroke="#047857" stroke-width="1.8" fill="none" marker-end="url(#ar2g)"/>
+      <text x="760" y="300" text-anchor="middle" class="svg-small">异常消失 → VALID</text>
+
+      <!-- hard reset box -->
+      <rect x="620" y="360" width="360" height="64" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="5 4"/>
+      <text x="800" y="383" text-anchor="middle" class="svg-small">任一状态 → INVALID：FEEDBACK_TIMEOUT 或 HEADING_NOT_INITIALIZED</text>
+      <text x="800" y="403" text-anchor="middle" class="svg-small">（同时清空 anomaly_start / recovery_start）</text>
+    </svg>
+    <figcaption>图 2：定位健康状态机。注意 <code>RECOVERING</code> 对下游而言仍不可用，必须稳定恢复 3 s 才回到 <code>VALID</code>。</figcaption>
+  </figure>
+
+  <h3>5.6 <code>localization_node.py</code>：融合调度与输出</h3>
+  <p><code>LocalizationNode</code> 是定位子包的协调器。它不把算法写死，而是按配置的 <code>control_rate</code> 运行 <code>tick()</code>，把 RTK、反馈速度、局部里程计、EKF、COG 和健康机组合起来。</p>
+
+  <h4>输入与节拍</h4>
+  <ul>
+    <li><strong><code>/rtk/fix</code></strong>：收到后只暂存到 <code>pending_rtk</code>，在下一个 tick 的 <code>process_rtk()</code> 中处理，避免回调里做重计算/不一致状态更新。</li>
+    <li><strong><code>/feedback_vel</code>（Twist）</strong>：记录最新速度与到达时间（单调时钟）。</li>
+    <li><strong><code>/feedback_vel_stamped</code>（TwistStamped）</strong>：如果存在且未超时（<code>stamped_vel_timeout</code>），优先用带时间戳的样本序列按各自 <code>dt</code> 逐条积分；样本时间戳异常或 <code>dt &gt; 0.5 s</code> 时丢弃该间隔并冻结历史速度。带时间戳通道超时后自动回退到普通 <code>/feedback_vel</code>。</li>
+    <li>tick 中先积分速度（有样本用样本，否则若反馈年龄在健康阈值内就用最新速度按 tick <code>dt</code> 积分），再处理 RTK，最后更新健康状态并发布输出。</li>
+  </ul>
+
+  <h4>杠杆臂（Lever Arm）：天线位置 ↔ 车体中心</h4>
+  <p>RTK 天线安装在 <code>base_link</code> 上的固定偏移 <code>(gps_x_offset, gps_y_offset)</code>（z 偏移用于静态 TF <code>base_link→gps_link</code>）。已知车体航向 ψ 时：</p>
+  <div class="callchain">天线 = base + R(ψ) · [ox, oy]ᵀ
+base = 天线 − R(ψ) · [ox, oy]ᵀ
+R(ψ) = [[cosψ, −sinψ], [sinψ, cosψ]]</div>
+  <p>RTK 观测先通过 <code>base_from_antenna()</code> 转成车体中心坐标再做 EKF 位置更新；当航向由 COG 初始化或通过服务被显式设置时，会用最新天线位置 <code>_reanchor_lever_arm()</code> 重新计算并写回位置，避免航向变化导致车体位置瞬间偏移。</p>
+
+  <h4>RTK 处理顺序（<code>process_rtk</code>）</h4>
+  <ol>
+    <li>取出 <code>pending_rtk</code>，更新 <code>last_fix_type</code>。若 <code>valid=False</code> 或 <code>fix_type == NO_FIX</code> 或坐标非有限，直接忽略（但 <code>last_fix_type</code> 已记录，健康机会据此判异常）。</li>
+    <li>若 fix 类型不被允许（默认必须 FIXED），不喂给滤波器，直接返回，等待健康机把状态从 <code>DEGRADED</code> 降级。</li>
+    <li>读取协方差并检查有限性；<code>r_xx/r_yy ≤ 0</code> 用类型默认方差，再各自钳到最小 <code>rtk_min_variance</code>。</li>
+    <li>通过杠杆臂把观测转为车体坐标 <code>z_base</code>（航向未初始化时按 ψ=0 近似）。</li>
+    <li><strong>首次初始化</strong>：若本地位置尚未初始化，用 <code>ekf.set_pose(z_base, ψ=当前, initial_pos_var, P22)</code> 直接定位并设置 <code>local_pose_initialized</code>、记录 <code>heading_anchor</code>、清空 COG。</li>
+    <li><strong>门控</strong>：非首次时计算欧氏跳变和马氏距离平方，超限则进入离群处理：
+      <ul>
+        <li>若最近一次 RTK 已中断超过 <code>transient_hold_duration</code>，尝试“重捕获”：连续 <code>reacquire_confirmations</code>（3）个点都落在上一个候选点半径 <code>reacquire_radius</code>（0.30 m）内，才允许重置位置；否则视为飞点，记录 <code>last_jump_time</code>。</li>
+        <li>未达到长时间中断条件则直接拒绝并记录跳变时间。</li>
+      </ul>
+    </li>
+    <li>正常通过：调用 <code>ekf.update_position(z_base, rxx, ryy, rxy)</code>；把 RTK 点与当前局部 yaw 加入 COG 窗口；调用 <code>update_heading</code>；记录 <code>last_rtk_stamp</code> 并清除跳变时间。</li>
+  </ol>
+
+  <h4>航向初始化与持续更新（<code>update_heading</code>）</h4>
+  <ul>
+    <li><strong>尚未初始化航向</strong>：只在运动门控通过后进行。以 <code>heading_anchor</code> 为起点，当 RTK 位移距离达到 <code>min_motion_for_heading_align</code>（0.80 m）且期间局部航向变化不超过阈值时，计算轨迹方向角 <code>atan2(dy, dx)</code>，减去局部转角 <code>local_change</code> 得到全局航向；若车在倒车（<code>vx &lt; 0</code>）再补 π。然后 <code>ekf.set_heading(heading, initial_yaw_variance)</code>、重锚杠杆臂、置 <code>heading_initialized=True</code>、清空 COG 窗口。</li>
+    <li><strong>已初始化</strong>：调用 <code>cog.estimate(now)</code> 取滑动窗口估计，同样减去局部 yaw 变化（倒车补 π），按基线长度算观测方差，调用 <code>ekf.update_heading</code> 做标量更新。</li>
+    <li>也可以通过服务 <code>/localization/set_initial_heading</code> 显式注入已知航向（必须是有限值）：设置 EKF 航向、重锚杠杆臂、标记已初始化、重置航向锚点。顶层 launch 的 <code>initial_yaw</code> 启动参数会转交给节点（<code>.nan</code> 表示使用 COG 标定）。</li>
+  </ul>
+
+  <h4>输出：两套里程计、一条 TF 链、一份状态</h4>
+  <ul>
+    <li><strong><code>/odometry/local</code></strong>：<code>frame_id=odom, child_frame_id=base_link</code>，位姿来自 <code>LocalOdometry</code>，twist 为最新实测速度，协方差写常量占位。</li>
+    <li><strong><code>/odometry/global</code></strong>：<code>frame_id=map</code>，位姿来自 EKF，协方差写入 <code>P00、P01、P10、P11、P22</code>，这是 manager、aisle、row_adapter 使用的全局位姿来源。</li>
+    <li><strong>TF 链</strong>：<code>odom→base_link</code> 直接用局部位姿；<code>map→odom</code> 满足
+      <div class="callchain">T_map_odom = T_map_base · (T_odom_base)⁻¹</div>
+      令 <code>Δψ = wrap(ψ_ekf − ψ_local)</code>，则平移为
+      <div class="callchain">tx = x_ekf − (cosΔψ · x_local − sinΔψ · y_local)
+ty = y_ekf − (sinΔψ · x_local + cosΔψ · y_local)</div>
+      旋转只含 <code>Δψ</code>。这样 “map→odom→base_link” 复合后恰好等于 EKF 全局位姿，同时保持 odom 层连续。</li>
+    <li><strong><code>/localization/status</code></strong>（<code>LocalizationStatus</code>）：<code>state</code>（健康状态枚举）、<code>rtk_fix_type</code>、<code>heading_initialized</code>、<code>pos_cov</code>、<code>yaw_cov</code>、<code>pose_age</code>（RTK 年龄，无数据时写 1e9）、<code>message</code>（健康原因文本）。</li>
+  </ul>
+
+  <div class="key">
+    <strong>为什么健康状态和位姿一起发布？</strong>下游不只是“能不能收到位姿”，还要知道“这个位姿有多可信”。把所有判断集中到 <code>LocalizationHealth</code>，控制器和任务管理层就不用各自复制一套超时/协方差/跳变逻辑，也不会对同一异常产生不一致反应。
+  </div>
+
+  <h3>5.7 定位 tick 数据流图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1040 720" role="img" aria-label="定位节点 tick 流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1d4ed8"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">LocalizationNode.tick() 每周期流程</text>
+
+      <rect x="250" y="48" width="430" height="50" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="465" y="70" text-anchor="middle" class="svg-text">定时器 tick()：读取当前时间，计算 dt</text>
+      <text x="465" y="88" text-anchor="middle" class="svg-small">dt 非法或 &gt; 0.5 s 时退回标称周期 1/control_rate</text>
+      <path d="M465 98 L465 126" stroke="#475569" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+      <rect x="250" y="128" width="430" height="64" rx="9" fill="#ffffff" stroke="#64748b"/>
+      <text x="465" y="152" text-anchor="middle" class="svg-text">速度积分：apply_velocity(velocity, dt)</text>
+      <text x="465" y="171" text-anchor="middle" class="svg-small">优先用 /feedback_vel_stamped 的样本序列；否则用 /feedback_vel</text>
+      <path d="M465 192 L465 220" stroke="#475569" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+      <rect x="250" y="222" width="430" height="60" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="465" y="246" text-anchor="middle" class="svg-text">local.integrate(...) → 局部位姿</text>
+      <text x="465" y="265" text-anchor="middle" class="svg-small">先死区/滑移标定 effective_velocity，再梯形积分</text>
+
+      <path d="M680 252 L742 252" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#ar3b)"/>
+      <rect x="745" y="216" width="265" height="72" rx="9" fill="#eef2f7" stroke="#94a3b8"/>
+      <text x="877" y="240" text-anchor="middle" class="svg-small">同一速度也送入 ekf.predict</text>
+      <text x="877" y="259" text-anchor="middle" class="svg-small">F P Fᵀ + Q 传播协方差</text>
+      <text x="877" y="276" text-anchor="middle" class="svg-small">得到先验位姿与不确定性</text>
+
+      <path d="M465 282 L465 312" stroke="#475569" stroke-width="1.8" marker-end="url(#ar3)"/>
+      <rect x="190" y="314" width="550" height="112" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="465" y="338" text-anchor="middle" class="svg-text">process_rtk(now)：处理暂存的 /rtk/fix（若有）</text>
+      <text x="465" y="358" text-anchor="middle" class="svg-small">类型/协方差检查 → 杠杆臂换算 → 首次初始化或新息门控</text>
+      <text x="465" y="377" text-anchor="middle" class="svg-small">通过则 ekf.update_position；COG.add；update_heading（初始化/更新）</text>
+      <text x="465" y="396" text-anchor="middle" class="svg-small">新息超限：拒绝并记录 jump；长时中断后需连续确认才重捕获</text>
+      <text x="465" y="414" text-anchor="middle" class="svg-small">fix 不合法：忽略观测，等待健康机降级</text>
+      <path d="M465 426 L465 454" stroke="#475569" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+      <rect x="250" y="456" width="430" height="62" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="465" y="480" text-anchor="middle" class="svg-text">health.update(...) 评估四态</text>
+      <text x="465" y="499" text-anchor="middle" class="svg-small">反馈/RTK 年龄、fix 类型、协方差、跳变标志、是否初始化</text>
+      <path d="M465 518 L465 546" stroke="#475569" stroke-width="1.8" marker-end="url(#ar3)"/>
+
+      <rect x="250" y="548" width="430" height="56" rx="9" fill="#ffffff" stroke="#64748b"/>
+      <text x="465" y="572" text-anchor="middle" class="svg-text">publish_odometry → publish_transforms → publish_status</text>
+      <text x="465" y="591" text-anchor="middle" class="svg-small">/odometry/local、/odometry/global、TF、/localization/status</text>
+
+      <rect x="20" y="548" width="195" height="136" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="117" y="572" text-anchor="middle" class="svg-small">输出频率 = control_rate</text>
+      <text x="117" y="592" text-anchor="middle" class="svg-small">（当前 YAML 为 20 Hz，</text>
+      <text x="117" y="610" text-anchor="middle" class="svg-small">代码默认 50 Hz）</text>
+      <text x="117" y="636" text-anchor="middle" class="svg-small">TF 同周期广播</text>
+      <text x="117" y="654" text-anchor="middle" class="svg-small">避免高频重复分配消息对象</text>
+      <text x="117" y="672" text-anchor="middle" class="svg-small">（节点内复用消息实例）</text>
+    </svg>
+    <figcaption>图 3：定位每个控制周期的处理顺序。速度预测与 RTK 观测在同一 tick 内依次完成，输出使用同一时间戳。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 6 planner -->
+<section id="planner">
+  <h2>6. planner：拓扑规划与动态起点</h2>
+  <p>
+    本项目的规划不是连续栅格上的 A*，而是<strong>基于温室结构的拓扑图最短路</strong>。原因很实际：温室道路就是“两条横向通道 + 若干纵向行”的规则网格，机器人只被允许沿通道和行中心线运动，直接在地图模型上构图既轻量又容易验证。
+  </p>
+
+  <h3>6.1 图怎么构造？</h3>
+  <ul>
+    <li><strong>节点</strong>：每行两侧入口分别生成 <code>A1…An</code>、<code>B1…Bn</code>（按 <code>aisle_A</code> 上的顺序编号）。位置来自地图。</li>
+    <li><strong>通道边</strong>：在每条通道内，把该侧所有行的入口按沿通道投影 <code>s</code> 排序，相邻入口之间建无向边，权重为欧氏距离，段类型 <code>AISLE_SEGMENT (0)</code>，走廊 ID 为通道 ID，方向取两节点连线航向。</li>
+    <li><strong>行边</strong>：每条 <code>traversable=true</code> 的行连接 <code>A_i ↔ B_i</code>，权重为行长度，段类型 <code>ROW_SEGMENT (1)</code>，航向取地图配置的 <code>heading_A_to_B / heading_B_to_A</code>（因此能独立表达双向方向与地图几何的关系）。</li>
+    <li><strong>排除目标行</strong>：规划到目标行时，静态图会排除目标行自身的行边。这样 <code>ARRIVE_AT_ENTRY</code>（只到入口）不会错误地穿过目标行到达另一端；而 <code>TRAVERSE_ROW</code> 在最后显式追加目标行的一段。</li>
+    <li><strong>缓存</strong>：静态邻接表按 <code>(exclude_row, rows traversable 签名)</code> 缓存，避免每次请求重建整张图；动态起点边只在当次规划中临时添加。</li>
+  </ul>
+
+  <h3>6.2 动态起点接入：机器人不在节点上怎么办？</h3>
+  <p>任务开始时机器人可能停在通道中间，而不是某个行入口节点。算法分两步：</p>
+  <ol class="steps">
+    <li><strong>先看最近节点</strong>：找到所有拓扑节点中距当前位置最近的节点。若规划时机器人已经在某条公共通道内，且这个最近节点距离 ≤ 该通道的 <code>entry_tolerance</code>，就把起点直接吸附为该节点，不产生动态边（避免在入口附近制造多余段）。</li>
+    <li><strong>否则在通道中创建临时起点</strong>：
+      <ul>
+        <li>检查起点是否位于某条通道的安全可行驶区域内。不仅看 <code>project(s)</code> 和横向偏移，还按机器人半长/半宽和当前航向计算在通道法向/切向的占用范围，留出 <code>aisle_start_clearance</code>，保证机器人足迹不压线。</li>
+        <li>若不在任何通道内 → <code>PlanningError("start pose is outside every public aisle")</code>。</li>
+        <li>若在多个候选通道内，选横向偏差最小者（并列按 aisle id）。</li>
+        <li>创建逻辑节点 <code>CURRENT_POSE</code>。先把起点投影到通道参考中心线上（<code>projected_point</code>），避免从偏离中心线的点斜着连到入口节点；再找该投影点沿线方向左右最近的两个入口节点（<code>s ≤ start_s</code> 的最后一个与 <code>s &gt; start_s</code> 的第一个），各建一条单向动态边：<code>CURRENT_POSE → 入口节点</code>，长度取投影点到入口节点的欧氏距离，段类型为通道段，航向为连线方向。</li>
+      </ul>
+    </li>
+  </ol>
+
+  <h3>6.3 Dijkstra 最短路</h3>
+  <p>图的所有边权重都是非负长度（米），因此使用标准 Dijkstra：</p>
+<pre><code>dist[start] = 0; 优先队列 = [(0, start)]
+while 队列非空:
+    cost, u = pop_min()
+    if u == goal: break
+    if cost &gt; dist[u]: continue          # 过期条目
+    for edge in adj[u]:
+        nd = cost + edge.length
+        if nd + 1e-9 &lt; dist[v]:
+            dist[v] = nd
+            prev[v] = (u, edge)
+            push(nd, v)
+从 goal 沿 prev 回溯并反转得到边序列</code></pre>
+  <p>复杂度约为 <code>O((V+E) log V)</code>；这里的 V 是入口节点数（加 1 个动态节点），规模极小，但算法严谨。找不到路径（例如行不可达、不可通行）会抛 <code>PlanningError</code>。</p>
+
+  <h3>6.4 边 → 段（<code>PlannedSegment</code>）</h3>
+  <p>回溯出的每条边转换成不可变 dataclass <code>PlannedSegment</code>（没有任何 ROS 类型）：</p>
+  <dl class="kv">
+    <dt><code>segment_id</code></dt><dd>形如 <code>start_node_to_goal_node</code>，用于日志和进度反馈。</dd>
+    <dt><code>segment_type</code></dt><dd><code>0 = AISLE_SEGMENT</code>（交给 aisle_controller）；<code>1 = ROW_SEGMENT</code>（交给 row_nav_adapter）。</dd>
+    <dt><code>corridor_id</code></dt><dd>通道 ID 或行 ID。</dd>
+    <dt><code>start_node / goal_node</code></dt><dd>拓扑节点 ID（动态起点为 <code>CURRENT_POSE</code>）。</dd>
+    <dt><code>start_position / goal_position</code></dt><dd>二维端点。</dd>
+    <dt><code>target_heading</code></dt><dd>该段期望运动方向（控制器对准目标）。</dd>
+    <dt><code>expected_length</code></dt><dd>期望长度，用于 timeout 估算与进度控制。</dd>
+  </dl>
+  <p>若任务模式是 <code>TRAVERSE_ROW</code>，在节点路径段末尾追加目标行从入口侧到另一侧的 <code>ROW_SEGMENT</code>（段 ID 形如 <code>A_i_to_B_i</code>，起点为所选 entry side 节点，终点为对侧节点）。</p>
+
+  <h3>6.5 服务节点 <code>planner_node.py</code></h3>
+  <p><code>GlobalPlannerNode</code> 启动时加载地图和机器人足迹参数（<code>robot_half_width=0.26</code>、<code>robot_half_length=0.35</code>、<code>aisle_start_clearance=0.05</code>），提供 <code>/global_planner/plan</code>（<code>PlanPath</code> 服务）。请求字段：<code>start</code>（Pose2D）、<code>target_row_id</code>、<code>entry_side</code>、<code>task_mode</code>、<code>goal_node</code>（可选）。</p>
+  <ul>
+    <li>服务包装器把 <code>PlannedSegment</code> 转为 ROS 消息 <code>PathSegment</code> 放入响应的 <code>segments</code>；成功时 <code>message = "N segment(s)"</code>。</li>
+    <li>业务校验在纯算法类 <code>TopologyPlanner.plan()</code> 中完成：未知行/侧/模式、<code>TRAVERSE_ROW</code> 遇到不可通行行、<code>goal_node</code> 不属于目标行或侧别不符、起点非有限等都会抛出 <code>PlanningError</code>，节点捕获后返回 <code>success=False</code> 与错误文本。</li>
+    <li><code>global_planner</code> 是纯服务节点，没有周期循环定时器。</li>
+  </ul>
+
+  <h3>6.6 规划流程图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1100 640" role="img" aria-label="拓扑规划算法流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1d4ed8"/>
+        </marker>
+        <marker id="ar4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">TopologyPlanner.plan() 流程</text>
+
+      <rect x="330" y="46" width="440" height="52" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="550" y="69" text-anchor="middle" class="svg-text">收到 PlanPath(start, target_row_id, entry_side, task_mode)</text>
+      <text x="550" y="87" text-anchor="middle" class="svg-small">校验行 / 侧 / 模式；TRAVERSE_ROW 要求行可通行</text>
+      <path d="M550 98 L550 126" stroke="#475569" stroke-width="1.8" marker-end="url(#ar4)"/>
+
+      <polygon points="550,128 760,178 550,228 340,178" fill="#fff4e0" stroke="#b45309"/>
+      <text x="550" y="174" text-anchor="middle" class="svg-text">起点附近是否有足够近的入口节点？</text>
+      <text x="550" y="192" text-anchor="middle" class="svg-small">在通道内且距离 ≤ entry_tolerance</text>
+
+      <path d="M760 178 L880 178 L880 128" stroke="#1d4ed8" stroke-width="1.6" fill="none" marker-end="url(#ar4b)"/>
+      <text x="820" y="170" class="svg-small" fill="#1d4ed8">是</text>
+      <rect x="755" y="46" width="290" height="78" rx="9" fill="#f8fafc" stroke="#64748b"/>
+      <text x="900" y="70" text-anchor="middle" class="svg-small">start_node = 最近节点</text>
+      <text x="900" y="88" text-anchor="middle" class="svg-small">不添加动态边</text>
+      <text x="900" y="106" text-anchor="middle" class="svg-small">（两分支汇合后继续构图）</text>
+
+      <path d="M340 178 L180 178 L180 230" stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ar4)"/>
+      <text x="250" y="170" class="svg-small">否</text>
+      <rect x="25" y="232" width="360" height="92" rx="9" fill="#ffffff" stroke="#64748b"/>
+      <text x="205" y="255" text-anchor="middle" class="svg-small">检查起点是否位于公共通道的安全区域内</text>
+      <text x="205" y="274" text-anchor="middle" class="svg-small">（按机器人半长/半宽/航向计算足迹 + clearance）</text>
+      <text x="205" y="293" text-anchor="middle" class="svg-small">选横向偏差最小的通道；在中心线投影点建</text>
+      <text x="205" y="312" text-anchor="middle" class="svg-small">CURRENT_POSE 节点，连接左右最近入口节点</text>
+      <path d="M205 324 L205 352 L420 352" stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ar4)"/>
+
+      <path d="M900 124 L900 352 L860 352" stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ar4)"/>
+
+      <path d="M205 310 L60 310 L60 390" stroke="#b91c1c" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar4r)"/>
+      <rect x="25" y="392" width="260" height="52" rx="9" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="155" y="414" text-anchor="middle" class="svg-small" fill="#b91c1c">不在任何公共通道 →</text>
+      <text x="155" y="431" text-anchor="middle" class="svg-small" fill="#b91c1c">PlanningError（规划失败）</text>
+
+      <rect x="340" y="330" width="520" height="58" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="600" y="353" text-anchor="middle" class="svg-text">构建邻接表（带缓存）</text>
+      <text x="600" y="372" text-anchor="middle" class="svg-small">通道相邻入口双向边 + 可通行行双向边；排除目标行；合入动态起点边</text>
+      <path d="M600 388 L600 416" stroke="#475569" stroke-width="1.8" marker-end="url(#ar4)"/>
+
+      <rect x="340" y="418" width="520" height="58" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="600" y="441" text-anchor="middle" class="svg-text">Dijkstra：按边长权重求 start_node → goal 最短路</text>
+      <text x="600" y="460" text-anchor="middle" class="svg-small">优先队列O((V+E)logV) · 回溯边序列</text>
+      <path d="M600 476 L600 504" stroke="#475569" stroke-width="1.8" marker-end="url(#ar4)"/>
+
+      <rect x="340" y="506" width="520" height="52" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="600" y="528" text-anchor="middle" class="svg-text">边 → PlannedSegment 列表</text>
+      <text x="600" y="546" text-anchor="middle" class="svg-small">若 task_mode == TRAVERSE_ROW，追加目标行行段</text>
+
+      <path d="M860 532 L930 532" stroke="#475569" stroke-width="1.8" marker-end="url(#ar4)"/>
+      <rect x="932" y="504" width="150" height="56" rx="9" fill="#ffffff" stroke="#334155"/>
+      <text x="1007" y="527" text-anchor="middle" class="svg-small">返回响应</text>
+      <text x="1007" y="546" text-anchor="middle" class="svg-small">segments[]</text>
+
+      <text x="340" y="592" class="svg-small">无路径 / goal_node 不属于目标行或侧别错误 → PlanningError → success=false</text>
+    </svg>
+    <figcaption>图 4：规划算法。动态起点确保机器人停在通道任意位置也能生成以当前位置为起点的首段。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 7 arbitration -->
+<section id="arbitration">
+  <h2>7. arbitration：运动仲裁、安全锁存与零速切换</h2>
+  <p>
+    机器人身上可能有多个控制来源：手动遥控、全局通道控制器、旧行导航、安全停车。它们绝不能同时写底盘速度。<code>motion_arbiter</code> 是唯一的“总开关”，它决定当前生效源，并对每一条命令做合法性检查，最终以固定频率输出唯一一份 <code>/cmd_vel</code>。
+  </p>
+
+  <h3>7.1 控制源与优先级</h3>
+  <table>
+    <thead><tr><th>来源</th><th><code>MotionCommand.source</code></th><th>进入方式</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>SAFETY</code></td><td><code>MotionCommand.SAFETY</code></td><td><code>/global_motion_cmd</code> 携带 SAFETY，或任意非零/零的 <code>/safety_cmd</code> Twist</td><td>不是普通来源，而是立即<strong>锁存安全停车</strong>；清空只能调用 <code>/motion_arbiter/clear_safety</code> 服务。</td></tr>
+      <tr><td><code>MANUAL</code></td><td><code>MotionCommand.MANUAL</code></td><td><code>/manual_cmd</code></td><td>优先级高于自动来源。手动命令到达时若当前不是 MANUAL，会自动发起<strong>零速切换请求</strong>抢占，而不是立即输出。</td></tr>
+      <tr><td><code>ROW_NAV</code></td><td><code>MotionCommand.ROW_NAV</code></td><td><code>/row_motion_cmd</code>（旧行导航输出，launch 中 remap 而来）</td><td>种植行内行走的控制源。</td></tr>
+      <tr><td><code>GLOBAL_AISLE</code></td><td><code>MotionCommand.GLOBAL_AISLE</code></td><td><code>/global_motion_cmd</code>（来自 aisle_controller）</td><td>公共通道及原地对准的控制源。</td></tr>
+      <tr><td><code>IDLE</code></td><td><code>255</code>（<code>IDLE_SOURCE</code>）</td><td>选择源服务</td><td>空闲源；切到 IDLE 立即生效，不必等待零速握手。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.2 三条硬性不变量（算法核心）</h3>
+
+  <h4>不变量 A：单轴运动</h4>
+  <p><code>is_single_axis(command)</code> 检查 <code>(vx, vy, wz)</code> 中绝对值超过 <code>axis_epsilon</code>（默认 1e-5）的轴数量 ≤ 1。超过一个轴非零的命令会被拒绝，并清空当前命令（<code>rejected_commands</code> 计数）。控制层（通道状态机和旧行导航）都按单轴方式规划运动，仲裁器在出口再次强制校验，避免执行器 bug 或混入非法命令。</p>
+
+  <h4>不变量 B：非有限值拒绝</h4>
+  <p>任一速度分量为 NaN/Inf 时立即拒绝并把当前命令清零。</p>
+
+  <h4>不变量 C：切换前必须看到“实测零速”</h4>
+  <p>换控制源或换运动轴时，不能直接切换输出，因为机器人可能还在运动。仲裁器先进入“等待零速”状态并输出零命令，然后每个 <code>tick()</code> 检查 <code>/feedback_vel</code> 的三个分量是否都 ≤ <code>feedback_epsilon</code>（默认 0.01）：</p>
+  <ul>
+    <li>连续满足 <code>switch_zero_cycles</code>（默认 2）个仲裁周期，才真正激活新源或新轴；</li>
+    <li>期间反馈只要不为零就把计数清零；</li>
+    <li>若等待时间超过 <code>switch_timeout</code>（默认 3 s），直接 <code>latch_safety</code> 锁存安全停车，消息为 <code>source switch timeout</code> 或 <code>axis switch timeout</code>。</li>
+  </ul>
+  <div class="key"><strong>为什么用“实测零速”而不是“发出零命令”？</strong>命令从发布到底盘执行有延迟和惯性。只发零指令不代表车已经停下；用反馈速度连续为零确认，才能真正避免在运动中断续切换控制源或轴方向导致姿态扰动与执行器冲突。</div>
+
+  <h3>7.3 <code>submit()</code>：输入命令裁决</h3>
+  <ol>
+    <li>若来源是 <code>SAFETY</code> → 直接锁存安全停车，返回拒绝（安全停车不是可接受的速度命令）。</li>
+    <li>检查非有限值、单轴不变量 → 不满足就拒绝并清零。</li>
+    <li>若当前已锁存安全 → 拒绝。</li>
+    <li>若是 <code>MANUAL</code> 且当前不是 MANUAL → 若尚未处于切到 MANUAL 的等待，则发起 pending 源切换（零速握手），返回 <code>manual override: waiting for zero velocity</code>。</li>
+    <li>若来源不等于当前 active source → 拒绝（并只在状态变化时记录告警，避免空闲控制器的零命令刷屏；节点层对“非 active 源的全零命令”静默忽略）。</li>
+    <li>若正在源切换过程中 → 拒绝。</li>
+    <li>若正在轴切换：
+      <ul>
+        <li>当前命令是全零 → 接受并刷新 <code>last_command_time</code>（控制器保持零速有利于切换）；</li>
+        <li>否则拒绝 <code>axis switch in progress</code>。</li>
+      </ul>
+    </li>
+    <li>若命令非零且轴与当前 <code>active_axis</code> 不同 → 发起轴切换 pending，清零并记录开始时间。</li>
+    <li>否则接受：保存命令、更新 <code>last_command_time</code>、记录 <code>active_axis</code>。</li>
+  </ol>
+
+  <h3>7.4 <code>tick()</code>：周期性输出裁决</h3>
+  <p>节点以 <code>publish_rate</code>（<code>config/motion_arbiter.yaml</code> 中配置为 20 Hz，代码默认 50 Hz）启动定时器，每个周期调用 <code>arbiter.tick(now, feedback)</code> 并发布返回的命令：</p>
+  <ol>
+    <li><strong>安全锁存</strong> → 输出 <code>(0,0,0)</code>，原因 <code>safety stop: ...</code>。</li>
+    <li><strong>正在等待源切换</strong> → 检查超时；累加连续零反馈周期数；达标则激活目标源并输出零；否则保持零并等待。</li>
+    <li><strong>正在等待轴切换</strong> → 同理，达标后更新 <code>active_axis</code>、清零命令并输出零。</li>
+    <li><strong>当前源为 IDLE</strong> → 输出零。</li>
+    <li><strong>尚无命令或命令超时</strong>：<code>now - last_command_time &gt; command_timeout</code>（默认 0.25 s）→ 输出零（消息注明来源和 timeout）。这保证任何控制节点挂掉时底盘自动停下。</li>
+    <li><strong>校验单轴不变量</strong> → 不满足输出零。</li>
+    <li><strong>正常输出</strong>：把最近接受的单轴命令发到 <code>/cmd_vel</code>。</li>
+  </ol>
+
+  <h3>7.5 节点层 <code>arbiter_node.py</code></h3>
+  <ul>
+    <li>订阅 <code>/global_motion_cmd</code>（<code>MotionCommand</code>，包含 <code>source</code> 与 twist）、<code>/row_motion_cmd</code>（Twist，按 ROW_NAV 提交）、<code>/manual_cmd</code>（Twist，按 MANUAL 提交）、<code>/safety_cmd</code>（Twist，任一消息都把安全锁存，零命令也会触发）、<code>/feedback_vel</code>（Twist，实际反馈）。</li>
+    <li>发布由参数 <code>cmd_vel_topic</code> 指定的 <code>/cmd_vel</code>（顶层 launch 可覆盖，用于仿真或其他底盘）。</li>
+    <li>服务 <code>/motion_arbiter/select_source</code>：请求切换控制源；对 IDLE 立即生效，其他来源挂起等待零速握手；已锁存安全时拒绝。</li>
+    <li>服务 <code>/motion_arbiter/clear_safety</code>：清除安全锁存并激活 IDLE。</li>
+    <li>节点对重复的拒绝原因做去重日志（<code>last_warning</code>），避免高频刷屏。</li>
+  </ul>
+
+  <h3>7.6 仲裁流程图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1120 700" role="img" aria-label="运动仲裁器 tick 与切换流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">motion_arbiter 每个 tick 的决策流程（输出到 /cmd_vel）</text>
+
+      <rect x="40" y="52" width="300" height="52" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="190" y="75" text-anchor="middle" class="svg-text">tick(now, feedback) 定时触发</text>
+      <text x="190" y="93" text-anchor="middle" class="svg-small">publish_rate（YAML 20 Hz / 默认 50 Hz）</text>
+      <path d="M190 104 L190 132" stroke="#475569" stroke-width="1.8" marker-end="url(#ar5)"/>
+
+      <polygon points="190,134 390,176 190,218 0,176" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="190" y="180" text-anchor="middle" class="svg-text">safety_latched？</text>
+      <path d="M390 176 L470 176 L470 210" stroke="#b91c1c" stroke-width="1.6" fill="none" marker-end="url(#ar5r)"/>
+      <text x="425" y="168" class="svg-small" fill="#b91c1c">是</text>
+      <rect x="330" y="214" width="290" height="48" rx="9" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="475" y="235" text-anchor="middle" class="svg-small">输出 (0,0,0)，直到 clear_safety</text>
+      <text x="475" y="252" text-anchor="middle" class="svg-small">安全锁存优先于一切</text>
+
+      <path d="M190 218 L190 252" stroke="#475569" stroke-width="1.6" marker-end="url(#ar5)"/>
+      <text x="200" y="240" class="svg-small">否</text>
+
+      <polygon points="190,254 405,296 190,338 0,296" fill="#fff4e0" stroke="#b45309"/>
+      <text x="190" y="293" text-anchor="middle" class="svg-text">有 pending 源切换？</text>
+      <text x="190" y="311" text-anchor="middle" class="svg-small">select_source / MANUAL 抢占</text>
+      <path d="M405 296 L525 296 L525 330" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#ar5)"/>
+      <text x="465" y="288" class="svg-small">是</text>
+      <rect x="370" y="334" width="300" height="66" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="520" y="354" text-anchor="middle" class="svg-small">超时？ → 锁存安全停车</text>
+      <text x="520" y="371" text-anchor="middle" class="svg-small">反馈全轴 ≤ ε 连续 N 周期？</text>
+      <text x="520" y="388" text-anchor="middle" class="svg-small">→ 激活新源；否则继续输出零等待</text>
+
+      <path d="M190 338 L190 372" stroke="#475569" stroke-width="1.6" marker-end="url(#ar5)"/>
+      <text x="200" y="360" class="svg-small">否</text>
+
+      <polygon points="190,374 405,416 190,458 0,416" fill="#fff4e0" stroke="#b45309"/>
+      <text x="190" y="413" text-anchor="middle" class="svg-text">有 pending 轴切换？</text>
+      <text x="190" y="431" text-anchor="middle" class="svg-small">命令运动轴 ≠ active_axis</text>
+      <path d="M405 416 L525 416 L525 448" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#ar5)"/>
+      <text x="465" y="408" class="svg-small">是</text>
+      <rect x="370" y="452" width="300" height="66" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="520" y="472" text-anchor="middle" class="svg-small">超时？ → 锁存安全停车</text>
+      <text x="520" y="489" text-anchor="middle" class="svg-small">反馈全轴 ≤ ε 连续 N 周期？</text>
+      <text x="520" y="506" text-anchor="middle" class="svg-small">→ 更新 active_axis；否则零等待</text>
+
+      <path d="M190 458 L190 492" stroke="#475569" stroke-width="1.6" marker-end="url(#ar5)"/>
+      <text x="200" y="478" class="svg-small">否</text>
+
+      <polygon points="190,494 390,536 190,578 0,536" fill="#eef2f7" stroke="#475569"/>
+      <text x="190" y="532" text-anchor="middle" class="svg-text">IDLE / 无命令 / 命令超时？</text>
+      <text x="190" y="550" text-anchor="middle" class="svg-small">或单轴不变量不满足</text>
+      <path d="M390 536 L500 536 L500 570" stroke="#475569" stroke-width="1.6" fill="none" marker-end="url(#ar5)"/>
+      <text x="445" y="528" class="svg-small">是</text>
+      <rect x="370" y="574" width="280" height="48" rx="9" fill="#eef2f7" stroke="#475569"/>
+      <text x="510" y="603" text-anchor="middle" class="svg-small">输出零速度（超时默认 0.25 s）</text>
+
+      <path d="M190 578 L190 614" stroke="#475569" stroke-width="1.6" marker-end="url(#ar5)"/>
+      <text x="200" y="600" class="svg-small">否（命令有效）</text>
+      <rect x="20" y="616" width="340" height="56" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="190" y="638" text-anchor="middle" class="svg-text">输出当前单轴命令到 /cmd_vel</text>
+      <text x="190" y="656" text-anchor="middle" class="svg-small">附带来源信息用于日志/调试</text>
+
+      <rect x="720" y="120" width="375" height="552" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="907" y="148" text-anchor="middle" class="svg-text">零速切换握手细节</text>
+      <text x="740" y="178" class="svg-small">1. select_source(非 IDLE) 或 submit(MANUAL 抢占)</text>
+      <text x="740" y="198" class="svg-small">   设置 pending_source，命令清零，记录开始时间</text>
+      <text x="740" y="224" class="svg-small">2. 每个 tick 读取 /feedback_vel：</text>
+      <text x="740" y="244" class="svg-small">   |vx|,|vy|,|wz| 全部 ≤ feedback_epsilon</text>
+      <text x="740" y="264" class="svg-small">   连续 switch_zero_cycles 个周期 → 激活</text>
+      <text x="740" y="290" class="svg-small">3. 超过 switch_timeout → safety_latched = true</text>
+      <text x="740" y="310" class="svg-small">   需调用 clear_safety 才能恢复 IDLE</text>
+
+      <text x="740" y="350" class="svg-small" font-weight="700">轴切换同理但不换控制源：</text>
+      <text x="740" y="372" class="svg-small">例如 MOVE_X (X 轴) 需要横向纠偏到 Y 轴：</text>
+      <text x="740" y="392" class="svg-small">控制器的 AXIS_SWITCH 阶段先发零/最小轴速度，</text>
+      <text x="740" y="412" class="svg-small">仲裁器观察到待切换轴，等待反馈归零后</text>
+      <text x="740" y="432" class="svg-small">才允许新轴命令通过；两边握手互相配合。</text>
+
+      <text x="740" y="474" class="svg-small" font-weight="700">安全锁存来源：</text>
+      <text x="740" y="496" class="svg-small">• /safety_cmd 任意 Twist（包括零速度）</text>
+      <text x="740" y="516" class="svg-small">• /global_motion_cmd 的 source = SAFETY</text>
+      <text x="740" y="536" class="svg-small">• 源/轴切换超时</text>
+      <text x="740" y="566" class="svg-small">clear_safety 成功后 active_source = IDLE，</text>
+      <text x="740" y="586" class="svg-small">所有 pending 状态被清空。</text>
+    </svg>
+    <figcaption>图 5：运动仲裁周期流程。左侧为主决策链，右侧补充零速握手与安全锁存的细节。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 8 aisle -->
+<section id="aisle">
+  <h2>8. aisle：公共通道单轴状态机控制</h2>
+  <p>
+    公共通道里的运动可以分解为三种基本动作：原地旋转对准航向（Z 轴）、沿通道方向前进（X 轴）、横向纠偏（Y 轴）。<code>aisle</code> 子包用一个纯 Python 状态机逐步执行这三个动作，保证任何时刻只有一个速度轴非零，并在动作切换前先停车确认，再配合仲裁器的零速握手。
+  </p>
+
+  <h3>8.1 线段几何与误差定义</h3>
+  <p>给定期望段起点 <code>(sx, sy)</code>、目标航向 <code>θ_path</code>、期望长度 <code>L</code>，以及当前位姿 <code>(x, y, ψ)</code>：</p>
+  <div class="callchain">dx = x − sx,  dy = y − sy
+s     = dx·cosθ_path + dy·sinθ_path      # 已前进的沿线距离
+e_rem = L − s                            # 剩余距离（可能为负 = 过冲）
+e_y   = −dx·sinθ_path + dy·cosθ_path     # 左正右负的横向偏差
+e_psi = wrap_to_pi(θ_path − ψ)           # 航向误差</div>
+  <p>进度 <code>progress = clamp(s / L, 0, 1)</code>（<code>L ≈ 0</code> 的原地对准任务进度记为 1）。所有控制律都基于这三个误差。</p>
+
+  <h3>8.2 状态机全貌</h3>
+  <table>
+    <thead><tr><th style="width:180px">状态</th><th>作用</th><th>主要逻辑</th></tr></thead>
+    <tbody>
+      <tr><td><code>IDLE</code></td><td>未启动。</td><td>输出零。</td></tr>
+      <tr><td><code>CHECK_LOCALIZATION</code></td><td>启动前检查。</td><td>若 <code>loc_state ≥ RECOVERING</code> 或航向未初始化 → 失败；否则进入 <code>AXIS_SWITCH_Z</code> 开始对准。</td></tr>
+      <tr><td><code>AXIS_SWITCH_Z/X/Y</code></td><td>单轴启动握手。</td><td>按切换方向输出该轴的最小速度 <code>v*_min</code>；等待反馈同向超过 <code>axis_switch_move_thresh</code>（0.02）连续 <code>axis_switch_confirm_frames</code>（2）帧，确认轴已真正动起来，才进入目标状态；超时 <code>axis_switch_timeout</code>（5 s）失败。</td></tr>
+      <tr><td><code>ALIGN</code></td><td>原地旋转，把航向误差收敛到 <code>yaw_tolerance</code>（0.02 rad）。</td><td>PD 控制：<code>wz = kp_yaw·e_psi − kd_yaw·feedback_wz</code>，限幅 <code>±wz_max·scale</code>，低于最小角速度时补偿到 <code>wz_min</code>；进入容差后命令清零，等实测三轴速度都 ≤ <code>stop_velocity_threshold</code> 连续 <code>align_confirm_frames</code>（3）帧。若 <code>align_only</code> 或 <code>_align_then='finish'</code> → 进 <code>SETTLING</code> 去 <code>GOAL_CHECK</code>；否则 <code>AXIS_SWITCH_X → MOVE_X</code>。</td></tr>
+      <tr><td><code>MOVE_X</code></td><td>沿通道直行，用 X 轴速度把剩余距离收敛到 0。</td><td>目标速度见下节公式；限制加速度变化 <code>acc_limit</code>；接近终点、横向超差或航向超差会先进入 <code>SETTLING</code>。</td></tr>
+      <tr><td><code>CORRECT_Y</code></td><td>横向纠偏。</td><td>只在 <code>|e_y| &gt; lateral_tolerance</code> 时触发；输出 <code>vy = clamp(−kp_y·e_y, ±vy_max·scale)</code>，带最小速度补偿与加速度限制；当 <code>|e_y| ≤ lateral_tolerance/2</code> 后停车，转到 <code>ALIGN</code> 重新对准，再回到 <code>MOVE_X</code>。</td></tr>
+      <tr><td><code>SETTLING</code></td><td>停车过渡。</td><td>每个周期按 <code>acc_limit·dt</code> 把三个轴命令向 0 递减；当命令和反馈都 ≤ <code>stop_velocity_threshold</code> 连续 <code>stop_confirm_frames</code>（2）帧，按 <code>_stop_then</code> 跳转（<code>goal_check / correct_y / align / move_x</code>）；超时 <code>stop_timeout</code>（3 s）失败。</td></tr>
+      <tr><td><code>GOAL_CHECK</code></td><td>终点验收与重试决策。</td><td>原地对准模式只验航向；普通模式先查过冲：若 <code>e_rem &lt; −max_overshoot_tolerance</code>（默认 −0.30 m）则失败；否则在放宽 1.5 倍容差内判定成功；不满足则按横向/航向/剩余距离分别发起重试，超过 <code>max_goal_retries</code>（5）或横向修正次数超过 <code>max_lateral_corrections</code>（3）失败。</td></tr>
+      <tr><td><code>SUCCEEDED / FAILED</code></td><td>终态。</td><td>成功输出 <code>MODE_SETTLE</code>；失败输出 <code>MODE_SAFETY_STOP</code> 并清零。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>8.3 控制原理：为什么这样算？</h3>
+
+  <h4>直行速度：P 控制 + 制动距离约束 + 最小速度</h4>
+  <p>直行速度目标为三个上界的较小值：</p>
+  <div class="callchain">v_target = min( vx_max·scale,
+                kp_x · e_rem,
+                sqrt(2·decel_x·max(e_rem − position_tolerance, 0)) )</div>
+  <ul>
+    <li><code>kp_x·e_rem</code>：距离越近速度越小，平滑收敛；</li>
+    <li><code>sqrt(2·a·d)</code> 来自匀减速运动学 <code>v² = 2ad</code>：要能在剩余距离 <code>d</code> 内以减速度 <code>decel_x</code> 停住，当前速度不能超过该上界，保证不会冲过终点；</li>
+    <li>当剩余距离仍大于全速制动距离 <code>vx_max²/(2·decel_x)</code> 时，把目标速度至少抬到 <code>vx_min</code>，避免低速段过慢或克服静摩擦；</li>
+    <li>最后用 <code>_limit_change</code> 按 <code>acc_limit·dt</code> 限制每周期速度变化，防止指令阶跃导致打滑；</li>
+    <li>倒车被禁止：速度目标不允许为负，因此允许少量前向过冲（≤ <code>max_overshoot_tolerance</code>）按到达处理，而不是倒车回退。</li>
+  </ul>
+
+  <h4>横向纠偏：比例控制 + 提前停止 + 重新对准</h4>
+  <p>机器人偏离通道中心线时 <code>e_y</code> 非零，<code>vy = −kp_y·e_y</code>（负反馈：偏左为正 e_y 就往右修正）。纠偏不直接和前进同时进行，而是先 <code>SETTLING</code> 停稳，切到 Y 轴纠偏到误差小于容差一半，再停车切回 Z 轴重新对准，然后继续前进；这样始终保持单轴运动，也避免边纠正边前进引入耦合。</p>
+
+  <h4>定位降级限速与失效保护</h4>
+  <ul>
+    <li>当定位状态为 <code>DEGRADED</code> 时，所有速度上限与最小速度都乘以 <code>degraded_speed_scale</code>（0.5），速度上限降半；</li>
+    <li>状态为 <code>RECOVERING</code> 或 <code>INVALID</code> 时在 <code>update()</code> 直接失败（除启动检查状态外，运行中一旦不可用就立即 <code>fail()</code>，输出零并标记 <code>MODE_SAFETY_STOP</code>）；</li>
+    <li>航向未初始化同样判失败。</li>
+  </ul>
+  <div class="note"><strong>AXIS_SWITCH 的作用：</strong>很多底盘对“轴切换/方向突变”有内部状态（如舵轮/全向轮模式切换）。状态机在每次进入新轴前，先只发该轴的最小速度并检查反馈是否真的在该轴动起来，配合仲裁器的零速握手，确保底盘执行器已经稳定响应而不是“命令发了但没动”。</div>
+
+  <h3>8.4 ROS 包装节点 <code>aisle_controller_node.py</code></h3>
+  <ul>
+    <li>动作服务器 <code>/aisle_follow_segment</code>（<code>FollowSegment</code>），请求包含 <code>PathSegment segment</code> 和 <code>bool align_only</code>。同时只允许一个目标（<code>goal_callback</code> 用 <code>_busy</code> 拒绝并发）。</li>
+    <li>订阅 <code>/odometry/global</code>（取位置和 yaw）、<code>/localization/status</code>（健康状态和航向初始化标志）、<code>/feedback_vel</code>（实测反馈）。</li>
+    <li>执行循环按 <code>control_rate</code>（配置 20 Hz）运行：检查取消请求、位姿是否新鲜（超过 <code>pose_timeout=0.5 s</code> 视为失败并清空命令）、计算 <code>dt</code>（异常时用标称周期），调用 <code>AisleStateMachine.update</code>，把输出包装为带 <code>source = GLOBAL_AISLE</code> 的 <code>MotionCommand</code> 发布到 <code>/global_motion_cmd</code>，并把状态、进度、<code>e_rem/e_y/e_psi</code> 作为动作反馈发布。</li>
+    <li>无论成功、失败、取消、关机都会额外发布一条零命令 <code>MODE_IDLE</code>（带原因字符串）作为收尾。</li>
+    <li>使用 <code>MultiThreadedExecutor</code>，避免动作回调阻塞订阅回调（需要在循环中接收新位姿/反馈/取消）。</li>
+  </ul>
+
+  <h3>8.5 通道控制流程图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1160 680" role="img" aria-label="公共通道状态机流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+        </marker>
+        <marker id="ar6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+        <marker id="ar6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">AisleStateMachine：主路径（上）与偏差修正/重试（下）</text>
+
+      <rect x="25" y="60" width="150" height="54" rx="9" fill="#eef2f7" stroke="#64748b"/>
+      <text x="100" y="83" text-anchor="middle" class="svg-small">CHECK_</text>
+      <text x="100" y="99" text-anchor="middle" class="svg-small">LOCALIZATION</text>
+      <path d="M175 87 L205 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="208" y="60" width="135" height="54" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="275" y="83" text-anchor="middle" class="svg-small">AXIS_SWITCH_Z</text>
+      <text x="275" y="99" text-anchor="middle" class="svg-small">最小角速度确认</text>
+      <path d="M343 87 L373 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="376" y="60" width="145" height="54" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="448" y="83" text-anchor="middle" class="svg-text svg-mono">ALIGN</text>
+      <text x="448" y="99" text-anchor="middle" class="svg-small">PD 原地对准</text>
+      <path d="M521 87 L555 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+      <text x="538" y="78" text-anchor="middle" class="svg-small">非 align_only</text>
+
+      <rect x="558" y="60" width="135" height="54" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="625" y="83" text-anchor="middle" class="svg-small">AXIS_SWITCH_X</text>
+      <text x="625" y="99" text-anchor="middle" class="svg-small">最小线速度确认</text>
+      <path d="M693 87 L723 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="726" y="60" width="160" height="54" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="806" y="83" text-anchor="middle" class="svg-text svg-mono">MOVE_X</text>
+      <text x="806" y="99" text-anchor="middle" class="svg-small">沿通道直行</text>
+      <path d="M886 87 L920 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+      <text x="902" y="78" text-anchor="middle" class="svg-small">e_rem ≤ tol</text>
+
+      <rect x="923" y="60" width="95" height="54" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="970" y="83" text-anchor="middle" class="svg-small">SETTLING</text>
+      <text x="970" y="99" text-anchor="middle" class="svg-small">减速停稳</text>
+      <path d="M1018 87 L1042 87" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="1045" y="60" width="100" height="54" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="1095" y="83" text-anchor="middle" class="svg-small">GOAL_</text>
+      <text x="1095" y="99" text-anchor="middle" class="svg-small">CHECK</text>
+
+      <!-- align_only branch -->
+      <path d="M448 114 L448 148 L970 148 L970 116" stroke="#1d4ed8" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar6)"/>
+      <text x="700" y="141" text-anchor="middle" class="svg-small" fill="#1d4ed8">align_only 或 _align_then='finish' → SETTLING → GOAL_CHECK</text>
+
+      <!-- goal check outputs -->
+      <path d="M1095 114 L1095 182" stroke="#047857" stroke-width="1.8" marker-end="url(#ar6g)"/>
+      <rect x="965" y="186" width="170" height="52" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="1050" y="207" text-anchor="middle" class="svg-small">容差内（放宽 1.5×）</text>
+      <text x="1050" y="224" text-anchor="middle" class="svg-small">→ SUCCEEDED</text>
+
+      <path d="M1045 206 L900 206 L900 256" stroke="#b45309" stroke-width="1.4" fill="none" marker-end="url(#ar6a)"/>
+      <rect x="770" y="260" width="290" height="66" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="915" y="281" text-anchor="middle" class="svg-small">未达标且有重试次数（≤ 5 次）：</text>
+      <text x="915" y="299" text-anchor="middle" class="svg-small">横向偏差大 → CORRECT_Y</text>
+      <text x="915" y="316" text-anchor="middle" class="svg-small">航向偏差大 → ALIGN；否则 → MOVE_X</text>
+
+      <!-- lateral branch from move_x -->
+      <path d="M790 114 L790 168 L260 168" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#ar6a)"/>
+      <text x="520" y="184" text-anchor="middle" class="svg-small" fill="#b45309">MOVE_X 中 |e_y| &gt; lateral_tolerance → SETTLING → AXIS_SWITCH_Y</text>
+
+      <rect x="20" y="230" width="130" height="54" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="85" y="253" text-anchor="middle" class="svg-small">AXIS_SWITCH_Y</text>
+      <text x="85" y="269" text-anchor="middle" class="svg-small">最小横向速度</text>
+      <path d="M150 257 L180 257" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="183" y="230" width="160" height="54" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="263" y="253" text-anchor="middle" class="svg-text svg-mono">CORRECT_Y</text>
+      <text x="263" y="269" text-anchor="middle" class="svg-small">比例纠偏到半容差</text>
+      <path d="M343 257 L376 257" stroke="#475569" stroke-width="1.6" marker-end="url(#ar6)"/>
+
+      <rect x="379" y="230" width="150" height="54" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="454" y="253" text-anchor="middle" class="svg-small">SETTLING →</text>
+      <text x="454" y="269" text-anchor="middle" class="svg-small">AXIS_SWITCH_Z</text>
+      <path d="M529 257 L580 257 L580 240 L448 240 L448 118" stroke="#1d4ed8" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar6)"/>
+      <text x="600" y="238" class="svg-small" fill="#1d4ed8">回到 ALIGN 重新对准，再继续 MOVE_X</text>
+
+      <!-- heading branch -->
+      <path d="M690 114 L690 196 L620 196 L620 230" stroke="#6d28d9" stroke-width="1.4" fill="none" marker-end="url(#ar6a)"/>
+      <text x="645" y="190" class="svg-small" fill="#6d28d9">航向超差 → SETTLING → ALIGN</text>
+
+      <!-- failures -->
+      <rect x="20" y="330" width="520" height="126" rx="10" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="280" y="354" text-anchor="middle" class="svg-text" fill="#b91c1c">失败条件（输出零 + MODE_SAFETY_STOP）</text>
+      <text x="40" y="378" class="svg-small">• 定位状态 ≥ RECOVERING 或航向未初始化；位姿超时由节点层处理</text>
+      <text x="40" y="397" class="svg-small">• AXIS_SWITCH 超时（5 s）；ALIGN 对准后重试超过上限</text>
+      <text x="40" y="416" class="svg-small">• SETTLING 停车超时（3 s）；横向修正次数 &gt; max_lateral_corrections</text>
+      <text x="40" y="435" class="svg-small">• 过冲超过 max_overshoot_tolerance（0.30 m）；目标重试次数超限</text>
+
+      <!-- local state details -->
+      <rect x="570" y="354" width="550" height="102" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="590" y="378" class="svg-small" font-weight="700">单轴切换的“两步走”：</text>
+      <text x="590" y="398" class="svg-small">1) SETTLING 按 acc_limit 把命令降到 0，并等实测零速连续 2 帧</text>
+      <text x="590" y="416" class="svg-small">2) AXIS_SWITCH_* 只输出新轴最小速度，等反馈确认该轴已运动 2 帧</text>
+      <text x="590" y="434" class="svg-small">同时仲裁器也要求反馈零速连续 2 周期才允许新轴命令通过。</text>
+      <text x="590" y="452" class="svg-small">DEGRADED 时所有速度限幅乘 degraded_speed_scale = 0.5。</text>
+    </svg>
+    <figcaption>图 6：通道状态机。上半部分为主行驶链，下半部分为横向纠偏、航向重对齐与失败条件。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 9 row_adapter -->
+<section id="row-adapter">
+  <h2>9. row_adapter：旧行导航桥接与两层出口监督</h2>
+  <p>
+    种植行内部已经有成熟但独立的旧导航栈 <code>blueberry_row_navigation</code>（<code>row_perception</code> 感知行壁并估计横向/航向误差，<code>row_navigation</code> 根据相对车体的目标 <code>/custom_goal</code> 执行行内对准与前进）。本子包负责把“全局的行段任务”翻译成旧栈能理解的相对目标，并解决两个关键工程问题：<strong>入口如何对齐</strong>、<strong>出口如何可靠判定并安全停车</strong>。
+  </p>
+
+  <h3>9.1 与旧栈的接口约定</h3>
+  <ul>
+    <li><code>row_nav_adapter</code> 发布 <code>/custom_goal</code>（<code>PoseStamped</code>，<code>frame_id = base_link</code>，表示相对当前车体的前进距离和期望航向），旧 <code>row_navigation</code> 订阅并执行。</li>
+    <li>旧 <code>row_navigation</code> 原本发布 <code>/cmd_vel</code>，顶层 launch 强制 remap 为 <code>/row_motion_cmd</code>，这样它的速度进入 <code>motion_arbiter</code> 的 ROW_NAV 来源，而不是直接到底盘。</li>
+    <li>旧栈在 <code>/navigation/state</code> 发布 JSON 状态 <code>{"state","reason","goal_seq"}</code>；在 <code>/row/observation</code> 发布 JSON 观测（适配器提取其中的 <code>heading_error</code> 用于入口预对准）。</li>
+    <li>顶层 launch 把旧栈 <code>max_goal_x</code> 覆盖为 50.0 m（与适配器的 <code>max_goal_distance = 50.0</code> 对应），防止长目标被旧栈内部上限截断。</li>
+  </ul>
+
+  <h3>9.2 入口：校验 + “预对齐”为什么必要</h3>
+  <p>收到 <code>TraverseRow(row_id, entry_side)</code> 后，适配器执行：</p>
+  <ol class="steps">
+    <li><strong>参数校验</strong>：行存在、侧别为 A/B；等待全局位姿新鲜（<code>_wait_for_pose</code>）。</li>
+    <li><strong>入口校验</strong>（<code>entry_validation_error</code>）：定位状态必须 ≤ DEGRADED 且航向已初始化；机器人到行入口 <code>entry_side</code> 的欧氏距离 ≤ 位置容差（参数 &gt; 0 用参数，否则回退地图的 <code>aisle.entry_tolerance</code>）；当前 yaw 与行入口方向差 ≤ <code>entry_heading_tolerance</code>（0.10 rad）。不通过就发零目标并 abort。</li>
+    <li><strong>短距离入口预对齐（entry priming）</strong>：如果 <code>entry_prime_distance &gt; 0</code>（默认 0.30 m），先发布一个<strong>短的</strong> base_link 目标（距离 0.30 m，航向取感知到的 <code>heading_error</code>），等待旧栈接受（<code>nav_seq</code> 增加）并执行到 <code>NAV_IDLE + GOAL_REACHED/ZERO_GOAL</code>，再确认机器人已停稳（反馈零速）。</li>
+  </ol>
+  <div class="key">
+    <strong>为什么不能一上来就发全长目标？</strong>
+    旧 <code>row_navigation</code> 在启动阶段会基于视觉行壁做 <code>ALIGN_CENTERLINE</code>。如果一开始就锁定一个很长的相对目标，入口处微小的航向误差会被放大成 <code>L·sin(Δψ)</code> 的横向偏差，旧控制器会误以为需要做很大的横向平移（phantom SHIFT_Y），甚至撞到作物。先走 0.30 m，让视觉对准真实行壁、收敛航向后，再发完整距离目标，就避免了这个问题。
+  </div>
+
+  <h3>9.3 出口：两层终止策略（<code>row_exit_supervisor.py</code>）</h3>
+  <p>行内行走靠旧栈的相对里程目标，但若只依赖旧栈按里程停，里程漂移可能让车停在行内或冲过出口。因此本包采用<strong>两层终止</strong>：</p>
+  <ol>
+    <li><strong>第一层（放宽的里程目标）</strong>：发给旧 <code>row_navigation</code> 的距离不是到出口的精确距离 <code>L_map</code>，而是 <code>L_map + margin</code>。这样即使旧栈里程有负漂移，它也不会在到达出口前提前停；实际在出口附近由第二层接管。</li>
+    <li><strong>第二层（RTK 出口捕获 + 硬安全线）</strong>：适配器以 <code>control_rate</code>（配置 10 Hz）运行 <code>RowExitSupervisor</code>，用全局 RTK 位姿判断是否真正到达出口通道中心线；一旦捕获就立即向旧栈发布零目标抢占停车；如果冲过出口太多则直接通过 <code>/safety_cmd</code> 触发仲裁器安全停车。</li>
+  </ol>
+
+  <h4>出口边距 <code>margin</code> 为什么要钳制？</h4>
+  <div class="callchain">配置 margin = row_exit_margin（默认 0.60 m）
+几何上限 = aisle.width/2 − robot_half_length − exit_wall_clearance
+有效 margin = min(max(0, margin), max(0, 几何上限))</div>
+  <p>如果目标距离加得太多，机器人鼻子可能越过通道外缘撞墙；同时，即使 RTK 意外中断导致旧栈继续按目标走，钳制后的 margin 也保证目标点不会越过通道边界的几何安全线。计算出的有效 margin 小于配置值时，适配器会打印 warning 日志说明被钳制原因。</p>
+
+  <h4>监督器的几何量</h4>
+  <p><code>RowExitSpec</code> 包含入口点、出口点、行长度、行进航向、出口侧通道法向。每个周期从当前全局位姿计算：</p>
+  <ul>
+    <li><code>remaining = row_length − s</code>：沿行进方向相对出口的剩余距离；</li>
+    <li><code>progress = clamp(s / row_length, 0, 1)</code>；</li>
+    <li><code>lateral_row</code>：相对行中心线的横向偏差；</li>
+    <li><code>aisle_lateral</code>：相对出口通道中心线的法向偏差（用 <code>p_exit</code> 到当前点的向量点乘通道法向）；</li>
+    <li><code>overshoot</code>：沿行进方向越过出口点的距离。</li>
+  </ul>
+  <p><code>rtk_ok</code> 定义为 <code>loc_state ≤ DEGRADED</code>。一旦 RTK 不可用，监督器不会用不可信位姿做出口成功判断，而是保持等待/依赖旧栈状态（或由超时/任务层处理）。</p>
+
+  <h4>监督器状态与终止条件</h4>
+  <table>
+    <thead><tr><th>阶段</th><th>条件</th><th>动作与结果</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td><code>rtk_ok &amp;&amp; overshoot &gt; max_exit_overshoot</code>（默认 0.40 m）</td>
+        <td>置 <code>emergency=True</code>，请求零目标，直接 <code>FAILED</code>；节点同时向 <code>/safety_cmd</code> 发布零 Twist 锁存仲裁器安全停车。</td>
+      </tr>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td><code>rtk_ok &amp;&amp; |lateral_row| &gt; max_row_lateral</code>（0.45 m）且尚未到出口容差</td>
+        <td>请求零目标并 <code>FAILED</code>（偏离行中心线太多）。</td>
+      </tr>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td>旧栈 <code>nav_state == NAV_SAFETY_STOP</code></td>
+        <td>请求零目标，<code>FAILED</code>，记录 <code>row_navigation stopped</code>。</td>
+      </tr>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td><code>rtk_ok &amp;&amp; remaining ≤ exit_arrival_tol</code>（0.05 m）且 <code>|aisle_lateral| ≤ aisle_capture_tol</code>（0.15 m）</td>
+        <td>“RTK captured exit”：请求零目标（成功语义），进入 <code>STOPPING</code>。</td>
+      </tr>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td>旧栈 <code>NAV_IDLE</code> 且 reason 为失败类原因</td>
+        <td>请求零目标，<code>FAILED</code>。</td>
+      </tr>
+      <tr>
+        <td><code>RUNNING</code></td>
+        <td>旧栈 <code>NAV_IDLE</code> 且 <code>GOAL_REACHED</code></td>
+        <td>若 <code>rtk_ok</code> 且 <code>remaining &gt; exit_arrival_tol</code>（说明旧栈提前停了，没到出口）→ 请求零目标并 <code>FAILED</code>；否则视为正常完成 <code>SUCCEEDED</code>。</td>
+      </tr>
+      <tr>
+        <td><code>STOPPING</code></td>
+        <td>反馈三轴速度连续 <code>stop_confirm_frames</code>（2）帧 ≤ <code>stop_velocity_threshold</code>（0.01）</td>
+        <td>转入相应终态（捕获成功 → <code>SUCCEEDED</code>；失败 → <code>FAILED</code>）。</td>
+      </tr>
+      <tr>
+        <td><code>STOPPING</code></td>
+        <td>等待时间超过 <code>stop_timeout</code>（3 s）</td>
+        <td><code>FAILED</code>，消息 <code>timeout waiting for zero velocity after exit</code>。</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>监督器输出 <code>SupervisorOutput</code>：<code>state、remaining、progress、request_zero_goal、finished、success、emergency、message</code>。<code>request_zero_goal</code> 是单次触发标志（<code>_output()</code> 读取后清除 pending），节点收到后向 <code>/custom_goal</code> 发布零目标来抢占旧栈；<code>emergency</code> 时还会发布 <code>/safety_cmd</code>。</p>
+
+  <h3>9.4 <code>row_nav_adapter_node.py</code> 执行循环</h3>
+  <ul>
+    <li>订阅 <code>/odometry/global</code>、<code>/localization/status</code>、<code>/navigation/state</code>、<code>/row/observation</code>、<code>/feedback_vel</code>；发布 <code>/custom_goal</code> 和 <code>/safety_cmd</code>；提供动作 <code>/row_traverse</code>（单并发）。</li>
+    <li>入口校验、预对齐成功后：以当前位姿到出口点的距离为 <code>L_map</code>，加上钳制后的 margin 得到 <code>goal_distance</code>；检查不超过 <code>max_goal_distance</code>（50 m）；记录旧栈当前 <code>nav_seq</code>，发布长目标并等待 <code>nav_seq</code> 增加（目标被接受）。</li>
+    <li>主循环以 <code>control_rate</code> 周期执行：检查动作取消（发零目标、等停、取消返回）；检查位姿超时（发零目标、abort，返回 <code>global odometry lost</code>）；以 <code>dt</code> 调用监督器；按输出触发零目标/安全命令；发布动作反馈（<code>state、remaining_distance、progress</code>）；<code>finished</code> 时填 <code>result.exit_pose、traveled_distance、final_node</code> 并 succeed/abort。</li>
+    <li>动作结果中的 <code>final_node</code> 是出口侧节点 ID（<code>map.node_id(row_id, exit_side)</code>）。</li>
+  </ul>
+
+  <h3>9.5 行穿越与出口监督流程图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1140 760" role="img" aria-label="行适配器入口预对齐与出口监督流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar7r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+        <marker id="ar7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">row_nav_adapter：TraverseRow 全流程</text>
+
+      <rect x="330" y="46" width="460" height="48" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="560" y="66" text-anchor="middle" class="svg-text">收到 /row_traverse (row_id, entry_side)</text>
+      <text x="560" y="83" text-anchor="middle" class="svg-small">校验行/侧 · 等待全局位姿新鲜</text>
+      <path d="M560 94 L560 120" stroke="#475569" stroke-width="1.8" marker-end="url(#ar7)"/>
+
+      <rect x="330" y="122" width="460" height="72" rx="9" fill="#fff4e0" stroke="#b45309"/>
+      <text x="560" y="144" text-anchor="middle" class="svg-text">入口校验 entry_validation_error</text>
+      <text x="560" y="162" text-anchor="middle" class="svg-small">定位 ≤ DEGRADED 且航向已初始化；距入口 ≤ 容差；航向误差 ≤ 0.10 rad</text>
+      <text x="560" y="180" text-anchor="middle" class="svg-small">不通过 → 发零目标并 abort</text>
+      <path d="M560 194 L560 220" stroke="#475569" stroke-width="1.8" marker-end="url(#ar7)"/>
+
+      <rect x="300" y="222" width="520" height="74" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="560" y="244" text-anchor="middle" class="svg-text">入口预对齐（entry priming，默认 0.30 m）</text>
+      <text x="560" y="262" text-anchor="middle" class="svg-small">发短目标（带 /row/observation 的 heading_error 航向）</text>
+      <text x="560" y="280" text-anchor="middle" class="svg-small">等 nav_seq 接受 → 等旧栈 IDLE+GOAL_REACHED/ZERO_GOAL → 等反馈零速</text>
+      <path d="M560 296 L560 322" stroke="#475569" stroke-width="1.8" marker-end="url(#ar7)"/>
+
+      <rect x="280" y="324" width="560" height="84" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="560" y="346" text-anchor="middle" class="svg-text">计算 L_map（当前位置到出口点）与有效 margin</text>
+      <text x="560" y="365" text-anchor="middle" class="svg-small">margin = min(row_exit_margin, aisle.width/2 − robot_half_length − exit_wall_clearance)</text>
+      <text x="560" y="383" text-anchor="middle" class="svg-small">goal_distance = L_map + margin；若 &gt; max_goal_distance 则 abort</text>
+      <text x="560" y="399" text-anchor="middle" class="svg-small">发布长目标到 /custom_goal 并等旧栈接受（nav_seq 增加）</text>
+      <path d="M560 408 L560 436" stroke="#475569" stroke-width="1.8" marker-end="url(#ar7)"/>
+
+      <rect x="280" y="438" width="560" height="58" rx="9" fill="#eef2f7" stroke="#334155"/>
+      <text x="560" y="462" text-anchor="middle" class="svg-text">10 Hz 主循环：读取位姿/状态/反馈 → supervisor.update()</text>
+      <text x="560" y="480" text-anchor="middle" class="svg-small">发布动作反馈；若有零目标请求则向 /custom_goal 发 0</text>
+
+      <!-- branches -->
+      <path d="M840 467 L960 467 L960 104 L800 104" stroke="#b91c1c" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar7r)"/>
+      <text x="955" y="300" class="svg-small" fill="#b91c1c" transform="rotate(90 955 300)">取消 / 位姿超时 → 零目标并结束</text>
+
+      <path d="M280 468 L165 468 L165 568 L330 568" stroke="#b91c1c" stroke-width="1.6" fill="none" marker-end="url(#ar7r)"/>
+      <text x="245" y="460" text-anchor="middle" class="svg-small" fill="#b91c1c">RUNNING 判定</text>
+
+      <rect x="40" y="540" width="230" height="118" rx="9" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="155" y="562" text-anchor="middle" class="svg-small" font-weight="700" fill="#b91c1c">异常分支 → FAILED</text>
+      <text x="55" y="582" class="svg-small">• 过冲 &gt; 0.40 m（并触发 /safety_cmd）</text>
+      <text x="55" y="600" class="svg-small">• 行横向偏差 &gt; 0.45 m</text>
+      <text x="55" y="618" class="svg-small">• 旧栈 SAFETY_STOP 或失败原因</text>
+      <text x="55" y="636" class="svg-small">• 旧栈提前 GOAL_REACHED 未到出口</text>
+      <text x="55" y="652" class="svg-small">→ 请求零目标抢占旧栈</text>
+
+      <rect x="360" y="540" width="310" height="118" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="515" y="562" text-anchor="middle" class="svg-small" font-weight="700" fill="#047857">出口捕获（RTK ok）</text>
+      <text x="515" y="582" class="svg-small">remaining ≤ 0.05 m</text>
+      <text x="515" y="600" class="svg-small">且 |aisle_lateral| ≤ 0.15 m</text>
+      <text x="515" y="618" class="svg-small">→ 发零目标，进入 STOPPING</text>
+      <text x="515" y="636" class="svg-small">→ 反馈零速连续 2 帧 → SUCCEEDED</text>
+      <text x="515" y="652" class="svg-small">→ 超时 3 s 未停 → FAILED</text>
+
+      <path d="M840 440 L930 440 L930 598 L675 598" stroke="#047857" stroke-width="1.4" fill="none" marker-end="url(#ar7g)"/>
+      <text x="815" y="590" class="svg-small" fill="#047857">抵达出口</text>
+
+      <!-- layer note -->
+      <rect x="715" y="540" width="400" height="118" rx="9" fill="#f8fafc" stroke="#cbd5e1"/>
+      <text x="735" y="564" class="svg-small" font-weight="700">两层终止的分工：</text>
+      <text x="735" y="585" class="svg-small">第一层：旧栈按 L_map + margin 走，不会提前停。</text>
+      <text x="735" y="604" class="svg-small">第二层：RTK 检测越过出口通道中心线，立即抢占。</text>
+      <text x="735" y="623" class="svg-small">硬安全线：过冲超限 → /safety_cmd 让仲裁器锁存，</text>
+      <text x="735" y="641" class="svg-small">即便旧栈失控也无法继续前进。</text>
+    </svg>
+    <figcaption>图 7：行适配器全流程。入口短距离预对齐解决视觉锁定长目标时的放大偏差；出口两层策略兼顾漂移鲁棒性和物理边界安全。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 10 manager -->
+<section id="manager">
+  <h2>10. manager：任务编排与状态反馈</h2>
+  <p>
+    <code>navigation_manager</code> 是对外的主任务入口，提供 ROS 动作 <code>/greenhouse_navigate</code>（<code>GreenhouseNavigate</code>）。它本身不做底层控制，而是把用户目标拆成“定位检查 → 规划 → 段循环 → 收尾”，按段类型调用通道动作或行动作，并统一处理进度反馈、取消与失败清理。
+  </p>
+
+  <h3>10.1 输入输出</h3>
+  <ul>
+    <li>订阅 <code>/odometry/global</code>（当前位置）、<code>/localization/status</code>（定位状态/航向初始化）、<code>/feedback_vel</code>（零速确认）、<code>/navigation/state</code>（旧行导航状态 JSON）。</li>
+    <li>客户端：<code>/global_planner/plan</code> 服务、<code>/motion_arbiter/select_source</code> 服务、<code>/aisle_follow_segment</code> 动作、<code>/row_traverse</code> 动作；发布 <code>/custom_goal</code>（用于 <code>ROW_LOCAL</code> 与停止时的零目标）。</li>
+    <li>服务端：<code>/greenhouse_navigate</code> 动作。用一个 <code>_busy</code> 标志在 <code>goal_callback</code> 中拒绝并发目标（<code>GoalResponse.REJECT</code>）。</li>
+    <li>使用 <code>MultiThreadedExecutor(num_threads=4)</code> 和多个 <code>threading.Event</code>（导航状态/反馈/定位）在等待循环中及时响应新消息与取消。</li>
+  </ul>
+
+  <h3>10.2 三种任务模式</h3>
+  <table>
+    <thead><tr><th>模式</th><th>值</th><th>请求内容</th><th>行为</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>ARRIVE_AT_ENTRY</code></td>
+        <td>0</td>
+        <td><code>target_row_id, entry_side</code></td>
+        <td>规划到目标行所选入口节点；执行沿途通道段与（如需的）其他行段；到达入口后额外在入口处原地对准到该行入口航向。</td>
+      </tr>
+      <tr>
+        <td><code>TRAVERSE_ROW</code></td>
+        <td>1</td>
+        <td><code>target_row_id, entry_side</code></td>
+        <td>规划到入口并追加目标行穿越段；依次执行段，最终停在行另一端的节点。</td>
+      </tr>
+      <tr>
+        <td><code>ROW_LOCAL</code></td>
+        <td>2</td>
+        <td><code>row_local_goal {x, y, theta}</code></td>
+        <td>不走全局规划器：直接把车体系局部目标转给旧 <code>row_navigation</code>（<code>/custom_goal</code>），等待其完成，然后释放 ROW_NAV 源。用于行内短距离微调/测试。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>10.3 正常任务流程（ARRIVE_AT_ENTRY / TRAVERSE_ROW）</h3>
+  <ol class="steps">
+    <li><strong>参数校验</strong>：行必须存在、entry side ∈ {A,B}、模式合法；否则抛 <code>TaskFailed</code>。</li>
+    <li><strong>CHECK_LOCALIZATION</strong>：等待定位就绪（最长 <code>localization_timeout=10 s</code>）：要求全局位姿存在且新鲜（当前时间 − 接收时间 ≤ <code>pose_timeout=0.5 s</code>）、状态 ≤ <code>DEGRADED</code>、且 <code>heading_initialized=true</code>。若定位 INVALID 且航向未初始化立即失败；取消请求或超时也会结束。</li>
+    <li><strong>GLOBAL_PLAN</strong>：调用 <code>/global_planner/plan</code>，传入当前位姿、目标行、入口侧、任务模式；拿回 <code>segments[]</code> 后构造 <code>TaskTracker</code> 管理段索引和总进度。</li>
+    <li><strong>逐段循环</strong>（DISPATCH_SEGMENT）：对每个段发布段 ID 和总进度反馈。
+      <ul>
+        <li><strong>通道段</strong>（<code>AISLE_SEGMENT</code>）：再次等待定位就绪（应对上一段行内可能出现的临时 RTK 降级）；调用 select_source 切到 <code>GLOBAL_AISLE</code>；调用 <code>/aisle_follow_segment</code>（<code>align_only=false</code>），超时时间由段长估算；等待结果。</li>
+        <li><strong>行段</strong>（<code>ROW_SEGMENT</code>）：从段起点节点名首字符推导入口侧（<code>derive_entry_side</code>，如 <code>A2</code> → A，<code>CURRENT_POSE</code> 会推导失败并报错）；先调用一次 <code>align_only=true</code> 的 <code>/aisle_follow_segment</code> 原地对准到段目标航向（中途通过 select_source 使用 <code>GLOBAL_AISLE</code>，失败则中止）；然后切换到 <code>ROW_NAV</code>，调用 <code>/row_traverse</code> 动作（row_id = 段走廊 ID，entry_side）。</li>
+      </ul>
+      子动作反馈中的 <code>progress</code> 通过 <code>TaskTracker.update_child</code> 汇总成总进度，并转发为 manager 反馈。
+    </li>
+    <li><strong>TURN_TO_ROW（仅 ARRIVE_AT_ENTRY）</strong>：完成所有段后，对目标行入口航向再做一次原地对准（<code>_align_to</code>，内部使用 <code>FollowSegment align_only=true</code> 且空段只是转向）。</li>
+    <li><strong>收尾</strong>：调用 select_source 切到 <code>IDLE_SOURCE</code>；计算 <code>final_node</code>（<code>derive_final_node</code>：穿越行取最后一个行段的终点节点，否则取最后一段终点/入口节点）；返回成功结果。</li>
+  </ol>
+
+  <h4>任务进度计算（<code>manager_core.TaskTracker</code>）</h4>
+  <div class="callchain">overall_progress = clamp( (已完成段数 + 当前子动作进度) / 总段数, 0, 1 )</div>
+  <p>没有段时进度视为 1.0。子动作进度被限制在 [0,1]。反馈消息还带 <code>current_state</code>（阶段名）、<code>current_segment</code>（段 ID）。</p>
+
+  <h4>超时预算</h4>
+  <p>每个段动作超时按 <code>30 s + max(0, expected_length) / min_speed_for_timeout</code>（<code>min_speed_for_timeout=0.05</code>）计算，即基础 30 秒加保守行驶时间；若子动作超时，manager 会取消该子目标并抛 <code>TaskFailed</code>。服务调用（规划/选源）使用 <code>service_timeout=5 s</code>；对齐动作使用 <code>align_timeout=30 s</code>；row local 使用 <code>row_local_timeout=60 s</code>。</p>
+
+  <h3>10.4 ROW_LOCAL 局部行内目标流程</h3>
+  <ol class="steps">
+    <li>检查 <code>row_local_goal</code> 的 x/y/theta 都是有限数，否则立即 abort。</li>
+    <li>发布反馈 <code>ROW_LOCAL</code>；调用 select_source 切到 <code>ROW_NAV</code>；等待反馈速度归零（最长 1 s，<code>_wait_zero_feedback</code>），确保旧栈在零速状态接收新目标。</li>
+    <li>记录旧 <code>nav_seq</code>，向 <code>/custom_goal</code> 发布 base_link 目标；等待 <code>nav_seq</code> 增加，确认旧栈接受（超时 <code>row_goal_accept_timeout=5 s</code>）。</li>
+    <li>循环等待 <code>/navigation/state</code>：若 <code>nav_seq</code> 更新且状态为 <code>IDLE</code> 且 reason 为 <code>GOAL_REACHED</code> 或 <code>ZERO_GOAL</code> → 成功；若出现 <code>SAFETY_STOP</code> → 失败；超过 <code>row_local_timeout=60 s</code> → 失败。循环中持续检查取消请求。</li>
+    <li><strong>finally</strong>：等待 <code>row_local_release_delay=0.3 s</code>（让旧栈完成收尾），然后尝试切回 <code>IDLE</code>；释放失败仅记录 warning，不覆盖原任务结果。</li>
+  </ol>
+
+  <h3>10.5 取消、失败与 <code>_stop_everything</code></h3>
+  <p>无论用户取消还是阶段失败，都会进入统一清理：</p>
+  <ol>
+    <li>如果当前有活动的子动作句柄（<code>_active_child</code>），调用 <code>cancel_goal_async()</code>；</li>
+    <li>向 <code>/custom_goal</code> 发布零目标（<code>_publish_zero_goal</code>，仅 <code>orientation.w=1</code>，即相对位移 0、yaw 0），抢占旧行导航；</li>
+    <li>等待 <code>/feedback_vel</code> 归零（不超过 <code>stop_timeout=3 s</code>，要求反馈新鲜且三轴 ≤ 0.01）；</li>
+    <li>请求 select_source 切到 IDLE（短超时，不抛异常，仅告警）。</li>
+  </ol>
+  <p>取消时动作 goal 状态设为 canceled，失败时 abort，结果均返回 <code>success=false</code> 和原因文本。</p>
+
+  <h3>10.6 编排流程图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1140 760" role="img" aria-label="navigation_manager 任务编排流程图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+        </marker>
+        <marker id="ar8b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#1d4ed8"/>
+        </marker>
+        <marker id="ar8g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+        </marker>
+        <marker id="ar8r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">NavigationManagerNode 任务流程（含 ROW_LOCAL 分支与统一清理）</text>
+
+      <rect x="370" y="46" width="400" height="48" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="570" y="66" text-anchor="middle" class="svg-text">/greenhouse_navigate 目标到达</text>
+      <text x="570" y="83" text-anchor="middle" class="svg-small">_busy？→ 拒绝并发；否则接受并进入 execute_goal</text>
+      <path d="M570 94 L570 118" stroke="#475569" stroke-width="1.8" marker-end="url(#ar8)"/>
+
+      <polygon points="570,120 745,156 570,192 395,156" fill="#fff4e0" stroke="#b45309"/>
+      <text x="570" y="161" text-anchor="middle" class="svg-small">task_mode == ROW_LOCAL？</text>
+
+      <path d="M745 156 L860 156 L860 128" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#ar8)"/>
+      <text x="800" y="148" class="svg-small">是</text>
+      <rect x="760" y="44" width="355" height="82" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="938" y="64" text-anchor="middle" class="svg-small">ROW_LOCAL 分支（见右侧说明）</text>
+      <text x="775" y="83" class="svg-small">校验有限目标 → select ROW_NAV → 等零反馈</text>
+      <text x="775" y="100" class="svg-small">发 /custom_goal → 等 nav_seq 接受 → 等 IDLE 完成</text>
+      <text x="775" y="117" class="svg-small">finally 延迟 0.3 s 切回 IDLE</text>
+
+      <path d="M570 192 L570 218" stroke="#475569" stroke-width="1.8" marker-end="url(#ar8)"/>
+      <text x="580" y="208" class="svg-small">否（普通模式）</text>
+
+      <rect x="340" y="220" width="460" height="54" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="570" y="242" text-anchor="middle" class="svg-text">CHECK_LOCALIZATION</text>
+      <text x="570" y="260" text-anchor="middle" class="svg-small">等待位姿新鲜 + 状态 ≤ DEGRADED + 航向已初始化（≤ 10 s）</text>
+      <path d="M570 274 L570 300" stroke="#475569" stroke-width="1.8" marker-end="url(#ar8)"/>
+
+      <rect x="340" y="302" width="460" height="54" rx="9" fill="#e8efff" stroke="#1d4ed8"/>
+      <text x="570" y="324" text-anchor="middle" class="svg-text">GLOBAL_PLAN：调用 /global_planner/plan</text>
+      <text x="570" y="342" text-anchor="middle" class="svg-small">得到 segments[]；构建 TaskTracker（段索引 + 总进度）</text>
+      <path d="M570 356 L570 382" stroke="#475569" stroke-width="1.8" marker-end="url(#ar8)"/>
+
+      <polygon points="570,384 760,428 570,472 380,428" fill="#fff4e0" stroke="#b45309"/>
+      <text x="570" y="424" text-anchor="middle" class="svg-small">还有下一段？</text>
+      <text x="570" y="441" text-anchor="middle" class="svg-small">TaskTracker.begin_segment()</text>
+
+      <path d="M760 428 L895 428 L895 458" stroke="#b45309" stroke-width="1.6" fill="none" marker-end="url(#ar8)"/>
+      <text x="828" y="420" class="svg-small">是</text>
+      <polygon points="895,460 1055,496 895,532 735,496" fill="#fff4e0" stroke="#b45309"/>
+      <text x="895" y="493" text-anchor="middle" class="svg-small">segment_type？</text>
+
+      <path d="M735 496 L650 496 L650 574" stroke="#1d4ed8" stroke-width="1.6" fill="none" marker-end="url(#ar8b)"/>
+      <text x="690" y="488" class="svg-small">通道段</text>
+      <rect x="430" y="576" width="420" height="72" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="640" y="597" text-anchor="middle" class="svg-small">等待定位就绪 → select_source(GLOBAL_AISLE)</text>
+      <text x="640" y="615" text-anchor="middle" class="svg-small">调用 /aisle_follow_segment (align_only=false)</text>
+      <text x="640" y="633" text-anchor="middle" class="svg-small">等待结果，失败则 TaskFailed</text>
+
+      <path d="M1000 532 L1000 574" stroke="#1d4ed8" stroke-width="1.6" fill="none" marker-end="url(#ar8b)"/>
+      <text x="1010" y="556" class="svg-small">行段</text>
+      <rect x="795" y="576" width="325" height="118" rx="9" fill="#f1ebff" stroke="#6d28d9"/>
+      <text x="957" y="596" text-anchor="middle" class="svg-small">① 推导 entry_side（从 start_node 首字母）</text>
+      <text x="957" y="614" text-anchor="middle" class="svg-small">② 用 FollowSegment align_only 转到段目标航向</text>
+      <text x="957" y="632" text-anchor="middle" class="svg-small">③ select_source(ROW_NAV)</text>
+      <text x="957" y="650" text-anchor="middle" class="svg-small">④ 调用 /row_traverse(row_id, entry_side)</text>
+      <text x="957" y="668" text-anchor="middle" class="svg-small">⑤ 等待结果 → 段完成</text>
+
+      <path d="M640 648 L640 690 L570 690 L570 718" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#ar8)"/>
+      <path d="M957 694 L957 710 L760 710" stroke="#475569" stroke-width="1.4" fill="none"/>
+
+      <!-- finished all segments -->
+      <path d="M380 428 L185 428 L185 380" stroke="#047857" stroke-width="1.6" fill="none" marker-end="url(#ar8g)"/>
+      <text x="280" y="420" class="svg-small">否（全部完成）</text>
+      <rect x="30" y="292" width="310" height="86" rx="9" fill="#e6f7f0" stroke="#047857"/>
+      <text x="185" y="313" text-anchor="middle" class="svg-small">ARRIVE_AT_ENTRY？→ 入口原地对准行航向</text>
+      <text x="185" y="331" text-anchor="middle" class="svg-small">（TURN_TO_ROW，FollowSegment align_only）</text>
+      <text x="185" y="349" text-anchor="middle" class="svg-small">select_source(IDLE)</text>
+      <text x="185" y="367" text-anchor="middle" class="svg-small">计算 final_node → 返回 success 结果</text>
+
+      <!-- failure path -->
+      <path d="M30 335 L15 335 L15 728 L360 728" stroke="#b91c1c" stroke-width="1.4" fill="none" stroke-dasharray="5 4" marker-end="url(#ar8r)"/>
+      <rect x="364" y="704" width="430" height="44" rx="9" fill="#fdecec" stroke="#b91c1c"/>
+      <text x="579" y="723" text-anchor="middle" class="svg-small" fill="#b91c1c">取消 / 失败 → _stop_everything：取消子动作 → 零目标 → 等零反馈 → select IDLE</text>
+    </svg>
+    <figcaption>图 8：任务管理器编排流程。段循环中的通道段/行段分别调用对应执行器动作，所有出口都经过统一的停止清理。</figcaption>
+  </figure>
+</section>
+
+<!-- ============================================================ 11 config launch -->
+<section id="config-launch">
+  <h2>11. config 与 launch：节点如何启动、参数如何下发</h2>
+
+  <h3>11.1 配置文件一览</h3>
+  <table>
+    <thead><tr><th style="width:210px">文件</th><th>节点段</th><th>主要配置内容</th></tr></thead>
+    <tbody>
+      <tr><td><code>config/greenhouse_map.yaml</code></td><td>地图数据（非节点参数）</td><td>真实温室地图：2 条通道、3 行、<code>origin_lla</code> 等。</td></tr>
+      <tr><td><code>config/greenhouse_map_sim.yaml</code></td><td>地图数据</td><td>仿真地图：2 条通道、4 行、不同朝向与尺寸，供仿真/测试使用。</td></tr>
+      <tr><td><code>config/localization.yaml</code></td><td><code>rtk_adapter</code><br><code>blueberry_localization</code></td><td>RTK 输入模式/话题/原点/超时；EKF 过程噪声、初始方差、健康阈值、COG 参数、滑移系数、重捕获确认次数/半径、<code>control_rate</code>、<code>publish_rate</code>。</td></tr>
+      <tr><td><code>config/motion_arbiter.yaml</code></td><td><code>motion_arbiter</code></td><td><code>publish_rate</code>、<code>cmd_vel_topic</code>、<code>feedback_vel_topic</code>、<code>command_timeout</code>、<code>axis_epsilon</code>、<code>switch_zero_cycles</code>、<code>feedback_epsilon</code>、<code>switch_timeout</code>。</td></tr>
+      <tr><td><code>config/aisle_controller.yaml</code></td><td><code>aisle_controller</code></td><td>速度包络（vx/vy/wz 最大/最小值）、加减速、PD/P 增益、容差、轴切换/停车握手参数、重试上限、降级限速比例、<code>control_rate</code> 与 <code>pose_timeout</code>。</td></tr>
+      <tr><td><code>config/row_nav_adapter.yaml</code></td><td><code>row_nav_adapter</code></td><td>出口 margin、机器人半长、墙间隙、出口容差、最大过冲/横向偏差、入口校验容差、预对齐距离与超时、<code>control_rate</code> 等。</td></tr>
+      <tr><td><code>config/navigation_manager.yaml</code></td><td><code>navigation_manager</code></td><td>定位等待、位姿/服务/对准/停止超时、超时速度估计、ROW_LOCAL 超时与延迟、反馈超时。</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">所有配置文件都在 <code>setup.py</code> 的 <code>data_files</code> 中安装到 <code>share/blueberry_greenhouse_navigation/config</code>，运行时通过 <code>get_package_share_directory</code> 读取。</p>
+
+  <h3>11.2 循环频率汇总（全部可通过 YAML 修改）</h3>
+  <table>
+    <thead><tr><th>节点 / 组件</th><th>参数名</th><th>当前 config 值</th><th>代码默认</th><th>循环用途</th></tr></thead>
+    <tbody>
+      <tr><td><code>blueberry_localization</code></td><td><code>control_rate</code></td><td>20 Hz</td><td>50 Hz</td><td>速度积分、RTK 融合、健康更新与输出（<code>tick</code>）。</td></tr>
+      <tr><td><code>motion_arbiter</code></td><td><code>publish_rate</code></td><td>20 Hz</td><td>50 Hz</td><td>裁决当前命令并发布 <code>/cmd_vel</code>。</td></tr>
+      <tr><td><code>aisle_controller</code></td><td><code>control_rate</code></td><td>20 Hz</td><td>20 Hz</td><td>状态机更新与 <code>/global_motion_cmd</code> 发布。</td></tr>
+      <tr><td><code>row_nav_adapter</code></td><td><code>control_rate</code></td><td>10 Hz</td><td>10 Hz</td><td>出口监督器更新、动作反馈与零目标抢占。</td></tr>
+      <tr><td><code>rtk_adapter</code></td><td><code>publish_rate</code></td><td>10 Hz</td><td>10 Hz</td><td>只用于输入超时检查定时器（输入到达时立即转发，非输出频率）。</td></tr>
+      <tr><td><code>global_planner</code></td><td>—</td><td>服务驱动</td><td>—</td><td>无周期循环，只在 <code>/global_planner/plan</code> 请求时计算。</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>注意：</strong>YAML 实际值会和代码默认值覆盖合并；修改频率只需改 <code>config/*.yaml</code>，<code>test/test_configuration.py</code> 会检查各配置中存在正且有限的频率参数。</div>
+  <p><code>motion_arbiter</code> 之前没有独立配置文件，现已增加 <code>config/motion_arbiter.yaml</code>，由 <code>make_global_stack</code> 加载并随包安装。</p>
+
+  <h3>11.3 启动构造 <code>launch_helpers/global_stack.py</code></h3>
+  <p><code>make_global_stack(map_file, use_sim_time, initial_yaw, cmd_vel_topic='/cmd_vel', planner_params=None)</code> 返回一组 <code>launch_ros.actions.Node</code>，顺序为：</p>
+  <ol>
+    <li><code>tf2_ros static_transform_publisher</code>：根据 <code>localization.yaml</code> 中的 <code>gps_x/y/z_offset</code> 发布 <code>base_link → gps_link</code> 静态 TF。</li>
+    <li><code>global_map</code>：传入 <code>map_file</code>。</li>
+    <li><code>rtk_adapter</code>：加载 <code>localization.yaml</code> 并覆盖 <code>map_file</code>（因此原点来自地图）。</li>
+    <li><code>blueberry_localization</code>：加载 <code>localization.yaml</code> 并覆盖 <code>initial_yaw</code>。</li>
+    <li><code>global_planner</code>：传入 <code>map_file</code> 和 planner 足迹参数（launch 参数可覆盖）。</li>
+    <li><code>motion_arbiter</code>：加载 <code>motion_arbiter.yaml</code> 并覆盖 <code>cmd_vel_topic</code>。</li>
+    <li><code>aisle_controller</code>：加载 <code>aisle_controller.yaml</code>。</li>
+    <li><code>row_nav_adapter</code>：加载 <code>row_nav_adapter.yaml</code> 并覆盖 <code>map_file</code>。</li>
+    <li><code>navigation_manager</code>：加载 <code>navigation_manager.yaml</code> 并覆盖 <code>map_file</code>。</li>
+  </ol>
+
+  <h3>11.4 顶层 launch <code>greenhouse_navigation.launch.py</code></h3>
+  <p>顶层 launch 在全局栈之外还启动旧行导航栈：</p>
+  <ul>
+    <li><code>row_perception</code>：参数来自 <code>blueberry_row_navigation</code> 的 <code>params.yaml</code> 中 <code>node_overrides(nav_section)</code>，受 <code>start_row_stack</code> 控制。</li>
+    <li><code>row_navigation</code>：加载 <code>row_nav_params</code>，覆盖 <code>max_goal_x</code>（默认 50.0），并做关键 remap：<code>/cmd_vel → /row_motion_cmd</code>。这是保证只有仲裁器能写 <code>/cmd_vel</code> 的关键。</li>
+    <li><code>row_navigation_viz</code>：默认关闭，由 <code>start_row_viz</code> 控制。</li>
+    <li>可配置 launch 参数：<code>map_file</code>、<code>row_nav_params</code>、<code>use_sim_time</code>、<code>initial_yaw</code>（默认 <code>.nan</code> 表示 COG 标定）、<code>max_goal_x</code>、<code>cmd_vel_topic</code>、<code>robot_half_width/length</code>、<code>aisle_start_clearance</code>、<code>start_row_stack</code>、<code>start_row_viz</code>。</li>
+  </ul>
+
+  <div class="key"><strong>启动后的完整节点集合：</strong>1 个静态 TF + 8 个本包节点（<code>global_map、rtk_adapter、blueberry_localization、global_planner、motion_arbiter、aisle_controller、row_nav_adapter、navigation_manager</code>）+ 旧栈 <code>row_perception、row_navigation</code>（可选 viz）。</div>
+</section>
+
+<!-- ============================================================ 12 call chains -->
+<section id="callchains">
+  <h2>12. 端到端调用链</h2>
+  <p>下面用“函数/消息调用链”方式把散落在各模块的流程串起来。读代码时建议对照这些链条定位入口函数。</p>
+
+  <h3>12.1 启动链</h3>
+  <div class="callchain"><span class="c">launch/greenhouse_navigation.launch.py</span>
+└─ generate_launch_description()
+   ├─ 读取默认 map_file / row_nav_params，声明 launch arguments
+   ├─ Node(row_perception) / Node(row_navigation, remap '/cmd_vel'→'/row_motion_cmd', max_goal_x)
+   └─ <span class="c">make_global_stack(map_file, use_sim_time, initial_yaw, cmd_vel_topic, planner_params)</span>
+      ├─ _load_gps_offsets(localization.yaml) → static TF base_link→gps_link
+      ├─ Node(global_map)        params: map_file
+      ├─ Node(rtk_adapter)       params: localization.yaml + map_file
+      ├─ Node(blueberry_localization) params: localization.yaml + initial_yaw
+      ├─ Node(global_planner)    params: map_file + footprint
+      ├─ Node(motion_arbiter)    params: motion_arbiter.yaml + cmd_vel_topic
+      ├─ Node(aisle_controller)  params: aisle_controller.yaml
+      ├─ Node(row_nav_adapter)   params: row_nav_adapter.yaml + map_file
+      └─ Node(navigation_manager) params: navigation_manager.yaml + map_file</div>
+
+  <h3>12.2 定位链（RTK 输入 → 融合 → 输出）</h3>
+  <div class="callchain"><span class="c">RTK 硬件 / 仿真</span>
+└─ /rtk/navsatfix 或 /rtk/pose
+   └─ <span class="c">RtkAdapterNode</span>.on_navsatfix() / on_planar()
+      ├─ 有限性/状态检查 → <span class="g">EnuProjector.to_enu()</span>（或直接平面坐标）
+      ├─ 协方差阈值判断 → fix_type 可能降级为 2
+      └─ publish_fix() → 发布 <span class="y">/rtk/fix</span> (RtkFix)
+
+<span class="y">/rtk/fix</span> → <span class="c">LocalizationNode</span>.on_rtk() → 暂存 pending_rtk
+
+<span class="c">LocalizationNode</span>.tick()            # 定时器，control_rate (YAML 20 Hz)
+├─ take_vel_samples() / feedback_age 检查
+├─ apply_velocity(velocity, dt)
+│  ├─ local.effective_velocity()      # 死区 + 滑移系数
+│  ├─ <span class="g">LocalOdometry.integrate()</span>     # 局部位姿
+│  └─ <span class="g">Ekf3.predict()</span>               # F P Fᵀ + Q
+├─ process_rtk(now)
+│  ├─ fix_type_acceptable() / 协方差有限性检查
+│  ├─ base_from_antenna()            # 杠杆臂换算
+│  ├─ 首次 → Ekf3.set_pose()
+│  ├─ 否则 → Ekf3.position_innovation_squared() / 跳变判断
+│  │         └─ 异常：jump 记录；长时中断 → accept_reacquire()（连续 3 点确认）
+│  │         └─ 正常：Ekf3.update_position() → COG.add() → update_heading()
+│  └─ update_heading()
+│     ├─ 未初始化：motion_gate() + 0.8 m 基线 → Ekf3.set_heading() → _reanchor_lever_arm()
+│     └─ 已初始化：COG.estimate() → Ekf3.update_heading()
+├─ health.update()                    # LocalizationHealth 四态
+├─ publish_odometry()                 # /odometry/local + /odometry/global
+├─ publish_transforms()               # odom→base_link + map→odom
+└─ publish_status()                   # /localization/status
+
+<span class="c">下游</span>：manager / aisle_controller / row_nav_adapter 订阅 /odometry/global 与 /localization/status；
+          规划器和控制器读取 /odometry/global 的 map 系位姿。</div>
+
+  <h3>12.3 一次普通导航任务的主调用链</h3>
+  <div class="callchain"><span class="c">客户端</span> → action <span class="y">/greenhouse_navigate</span> (GreenhouseNavigate)
+└─ <span class="c">NavigationManagerNode</span>.execute_goal() → _run_task()
+   ├─ _check_localization() → _wait_localization_ready()
+   │    等待：/odometry/global 新鲜 且 /localization/status.state ≤ DEGRADED 且 heading_initialized
+   ├─ _plan(pose, row_id, entry_side, task_mode)
+   │    └─ service 调用 <span class="y">/global_planner/plan</span>
+   │       └─ <span class="c">GlobalPlannerNode</span>.on_plan()
+   │          └─ <span class="g">TopologyPlanner.plan()</span>
+   │             ├─ _resolve_start() → 最近节点 或 CURRENT_POSE 动态边
+   │             ├─ _static_adjacency()（排除目标行，带缓存）
+   │             ├─ _dijkstra()
+   │             ├─ _edges_to_segments()
+   │             └─ TRAVERSE_ROW 时追加 _row_segment()
+   ├─ TaskTracker(segments)
+   └─ while tracker.begin_segment():          # 逐段派发
+      ├─ 段类型 AISLE_SEGMENT：
+      │  ├─ _wait_localization_ready()
+      │  ├─ _select_source(GLOBAL_AISLE) → service <span class="y">/motion_arbiter/select_source</span>
+      │  │     └─ arbiter pending → 等反馈零速连续 N 周期 → 激活
+      │  └─ _send_follow_segment(segment, align_only=False)
+      │     └─ action <span class="y">/aisle_follow_segment</span>
+      │        └─ <span class="c">AisleControllerNode</span>._execute_goal()
+      │           └─ <span class="g">AisleStateMachine</span>.update() 循环 (20 Hz)
+      │              └─ publish /global_motion_cmd (MotionCommand source=GLOBAL_AISLE)
+      │                 └─ <span class="c">MotionArbiterNode</span>.on_global() → arbiter.submit()
+      │                    └─ arbiter.tick() → 发布 <span class="g">/cmd_vel</span> → 底盘
+      ├─ 段类型 ROW_SEGMENT：
+      │  ├─ entry_side = derive_entry_side(segment)
+      │  ├─ _align_to(segment.target_heading) → FollowSegment(align_only=True)
+      │  │     （select GLOBAL_AISLE；AisleStateMachine 原地对准）
+      │  ├─ _select_source(ROW_NAV)
+      │  └─ action <span class="y">/row_traverse</span> (row_id=segment.corridor_id, entry_side)
+      │     └─ <span class="c">RowNavAdapterNode</span>._execute_goal()
+      │        ├─ 入口校验 + _prime_entry()（短目标 0.30 m）
+      │        ├─ publish /custom_goal（L_map + margin）
+      │        ├─ <span class="c">row_perception / row_navigation</span> 执行 → /row_motion_cmd
+      │        ├─ RowExitSupervisor.update() (10 Hz) → RTK 出口捕获 / 过冲安全
+      │        └─ 必要时 publish 零目标 或 /safety_cmd
+      │           └─ arbiter.submit(ROW_NAV 或 latch_safety) → /cmd_vel
+      ├─ tracker.update_child(feedback.progress) → manager 反馈
+      └─ tracker.complete_segment()
+   ├─ 若 ARRIVE_AT_ENTRY：_align_to(entry_heading)（TURN_TO_ROW）
+   ├─ _select_source(IDLE_SOURCE)
+   └─ 返回 GreenhouseNavigate.Result(success, message, final_node)
+
+任何阶段异常/取消 → _finish_failure/_finish_cancel → _stop_everything()
+   ├─ child.cancel_goal_async()
+   ├─ /custom_goal 发零目标
+   ├─ _wait_zero_feedback(stop_timeout)
+   └─ select_source(IDLE_SOURCE)</div>
+
+  <h3>12.4 任务时序图</h3>
+  <figure class="flow">
+    <svg viewBox="0 0 1180 820" role="img" aria-label="任务执行时序图" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="ar9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+        </marker>
+        <marker id="ar9g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#047857"/>
+        </marker>
+        <marker id="ar9r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#b91c1c"/>
+        </marker>
+      </defs>
+      <text x="20" y="26" class="svg-title">一次 TRAVERSE_ROW 任务的参与者时序（简化）</text>
+
+      <!-- lifelines -->
+      <g class="svg-small">
+        <rect x="25" y="46" width="115" height="42" rx="8" fill="#e8efff" stroke="#1d4ed8"/>
+        <text x="82" y="72" text-anchor="middle">客户端</text>
+        <line x1="82" y1="88" x2="82" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="175" y="46" width="145" height="42" rx="8" fill="#fff4e0" stroke="#b45309"/>
+        <text x="247" y="72" text-anchor="middle">navigation_manager</text>
+        <line x1="247" y1="88" x2="247" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="355" y="46" width="120" height="42" rx="8" fill="#f1ebff" stroke="#6d28d9"/>
+        <text x="415" y="72" text-anchor="middle">global_planner</text>
+        <line x1="415" y1="88" x2="415" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="510" y="46" width="140" height="42" rx="8" fill="#fdecec" stroke="#b91c1c"/>
+        <text x="580" y="72" text-anchor="middle">motion_arbiter</text>
+        <line x1="580" y1="88" x2="580" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="690" y="46" width="120" height="42" rx="8" fill="#e6f7f0" stroke="#047857"/>
+        <text x="750" y="72" text-anchor="middle">aisle_controller</text>
+        <line x1="750" y1="88" x2="750" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="845" y="46" width="130" height="42" rx="8" fill="#e8efff" stroke="#1d4ed8"/>
+        <text x="910" y="72" text-anchor="middle">row_nav_adapter</text>
+        <line x1="910" y1="88" x2="910" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+
+        <rect x="1010" y="46" width="150" height="42" rx="8" fill="#f1ebff" stroke="#6d28d9"/>
+        <text x="1085" y="72" text-anchor="middle">旧行导航栈</text>
+        <line x1="1085" y1="88" x2="1085" y2="790" stroke="#cbd5e1" stroke-dasharray="4 4"/>
+      </g>
+
+      <!-- messages -->
+      <text x="30" y="112" class="svg-small" fill="#047857">前置：/odometry/global 与 /localization/status 持续刷新；manager 等待定位就绪</text>
+
+      <path d="M82 130 L240 130" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="160" y="122" text-anchor="middle" class="svg-small">GreenhouseNavigate 目标</text>
+
+      <path d="M247 166 L408 166" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="330" y="158" text-anchor="middle" class="svg-small">/global_planner/plan</text>
+      <path d="M415 190 L254 190" stroke="#334155" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar9)"/>
+      <text x="335" y="206" text-anchor="middle" class="svg-small">PathSegment[]（含通道段、行段）</text>
+
+      <!-- loop box aisle -->
+      <rect x="160" y="226" width="650" height="222" rx="8" fill="none" stroke="#1d4ed8" stroke-dasharray="6 4"/>
+      <text x="172" y="246" class="svg-small" fill="#1d4ed8">循环：通道段（可多段，每段重复以下握手与执行）</text>
+
+      <path d="M247 270 L573 270" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="410" y="262" text-anchor="middle" class="svg-small">select_source(GLOBAL_AISLE)</text>
+      <path d="M580 292 L254 292" stroke="#334155" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar9)"/>
+      <text x="417" y="308" text-anchor="middle" class="svg-small">切换完成（期间等反馈零速）</text>
+
+      <path d="M247 330 L741 330" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="494" y="322" text-anchor="middle" class="svg-small">FollowSegment (align_only=false)</text>
+      <path d="M750 352 L573 352" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="660" y="368" text-anchor="middle" class="svg-small">/global_motion_cmd（单轴）</text>
+      <path d="M580 386 L345 386" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="462" y="402" text-anchor="middle" class="svg-small">tick() → /cmd_vel → 底盘</text>
+      <path d="M750 424 L254 424" stroke="#334155" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar9)"/>
+      <text x="500" y="438" text-anchor="middle" class="svg-small">FollowSegment result(success, final_pose)</text>
+
+      <!-- loop box row -->
+      <rect x="160" y="470" width="1000" height="254" rx="8" fill="none" stroke="#6d28d9" stroke-dasharray="6 4"/>
+      <text x="172" y="490" class="svg-small" fill="#6d28d9">循环：行段（对准 → ROW_NAV 源 → TraverseRow → 旧栈执行 → 出口监督）</text>
+
+      <path d="M247 516 L741 516" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="494" y="508" text-anchor="middle" class="svg-small">FollowSegment align_only=true</text>
+
+      <path d="M247 548 L573 548" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="410" y="540" text-anchor="middle" class="svg-small">select_source(ROW_NAV)</text>
+      <path d="M580 568 L254 568" stroke="#334155" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar9)"/>
+      <text x="417" y="582" text-anchor="middle" class="svg-small">切换完成</text>
+
+      <path d="M247 604 L901 604" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="574" y="596" text-anchor="middle" class="svg-small">TraverseRow(row_id, entry_side)</text>
+
+      <path d="M910 634 L1077 634" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="994" y="626" text-anchor="middle" class="svg-small">/custom_goal（预对齐 → 长目标）</text>
+
+      <path d="M1085 660 L588 660" stroke="#6d28d9" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="835" y="676" text-anchor="middle" class="svg-small">/row_motion_cmd（旧栈速度）→ 仲裁 → /cmd_vel</text>
+
+      <path d="M910 696 L1077 696" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="994" y="712" text-anchor="middle" class="svg-small">RTK 捕获出口 → 发零目标抢占</text>
+
+      <path d="M910 740 L254 740" stroke="#334155" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ar9)"/>
+      <text x="580" y="756" text-anchor="middle" class="svg-small">TraverseRow result(success, final_node)</text>
+
+      <path d="M247 790 L573 790" stroke="#334155" stroke-width="1.8" marker-end="url(#ar9)"/>
+      <text x="410" y="784" text-anchor="middle" class="svg-small">select_source(IDLE)</text>
+    </svg>
+    <figcaption>图 9：TRAVERSE_ROW 任务的简化时序。实际任务可能包含多条通道段/行段，每段都会重复对应的源切换与动作调用。</figcaption>
+  </figure>
+
+  <h3>12.5 其他子链速查</h3>
+  <h4>通道控制链</h4>
+  <div class="callchain"><span class="y">/aisle_follow_segment</span> 动作请求
+└─ <span class="c">AisleControllerNode</span>._execute_goal()
+   ├─ _segment_spec(request.segment) → SegmentSpec
+   ├─ <span class="g">AisleStateMachine</span>.start(spec, align_only)
+   └─ while rclpy.ok():                      # 周期 = 1/control_rate
+      ├─ 取消检查 → _publish_zero() + canceled
+      ├─ 位姿超时检查 → _abort() + zero + abort
+      ├─ dt 计算（异常回退 period）
+      ├─ output = machine.update(dt, pose, feedback, loc_state, heading_initialized)
+      │  ├─ 检查 localization ≥ RECOVERING / 未初始化 → fail()
+      │  ├─ _compute_errors() → s / e_rem / e_y / e_psi
+      │  └─ 状态处理器：_axis_switch / _align / _move_x / _correct_y / _stopping / _goal_check
+      ├─ _publish_command() → /global_motion_cmd (source=GLOBAL_AISLE)
+      ├─ 发布 FollowSegment.Feedback(state, progress, e_rem, e_y, e_psi)
+      └─ output.finished 时 _publish_zero() + succeed/abort，返回 final_pose</div>
+
+  <h4>行穿越链</h4>
+  <div class="callchain"><span class="y">/row_traverse</span> 动作请求 (row_id, entry_side)
+└─ <span class="c">RowNavAdapterNode</span>._execute_goal()
+   ├─ 校验地图行/侧别、_wait_for_pose()
+   ├─ _validate_entry() → entry_validation_error()（定位/距离/航向）
+   ├─ _prime_entry(0.30 m, perception_heading_error)
+   │  ├─ _publish_goal(0.30, yaw) → /custom_goal
+   │  ├─ _wait_goal_sequence()（旧栈 nav_seq 增加）
+   │  └─ 等旧栈 NAV_IDLE + GOAL_REACHED/ZERO_GOAL + _wait_for_stop()
+   ├─ effective_exit_margin(...) → margin
+   ├─ _publish_goal(L_map + margin) → /custom_goal
+   ├─ 等待 nav_seq 接受
+   └─ 循环 (10 Hz)：
+      ├─ 取消 → 零目标 + 等停 + canceled
+      ├─ 位姿超时 → 零目标 + abort
+      ├─ output = <span class="g">RowExitSupervisor</span>.update(dt, pose, loc_state, nav_state, nav_reason, feedback)
+      ├─ output.request_zero_goal → _publish_goal(0.0)
+      ├─ output.emergency → safety_pub.publish(Twist())  # /safety_cmd 锁存仲裁器
+      ├─ 发布 TraverseRow.Feedback(state, remaining_distance, progress)
+      └─ output.finished → 填 final_node/exit_pose/traveled_distance + succeed/abort</div>
+
+  <h4>仲裁链</h4>
+  <div class="callchain">/global_motion_cmd (MotionCommand) → MotionArbiterNode.on_global()
+   ├─ source == SAFETY → arbiter.latch_safety()
+   └─ 其他合法源 → _submit(source, twist)
+/row_motion_cmd → on_row() → _submit(ROW_NAV, twist)
+/manual_cmd    → on_manual() → _submit(MANUAL, twist)
+/safety_cmd    → on_safety() → arbiter.latch_safety()
+/feedback_vel  → on_feedback() → 保存反馈用于 tick 零速判断
+
+_submit() → MotionArbiter.submit()
+   ├─ SAFETY / 非有限 / 非单轴 → 拒绝并清零
+   ├─ MANUAL 抢占 → 设置 pending_source
+   ├─ 非 active 源 → 拒绝
+   ├─ pending_axis / active_axis 不同 → 设置 pending_axis（需要零速握手）
+   └─ 接受 → 保存 command 与 last_command_time
+
+定时器 tick()（publish_rate）
+└─ MotionArbiter.tick(now, feedback)
+   ├─ safety_latched → (0,0,0)
+   ├─ pending_source → 等零速连续 N 周期 / 超时锁存安全 → 激活
+   ├─ pending_axis   → 同理 → 更新 active_axis
+   ├─ IDLE / 无命令 / command_timeout → (0,0,0)
+   ├─ 非单轴 → (0,0,0)
+   └─ 返回 command → 发布 /cmd_vel</div>
+
+  <h4>ROW_LOCAL 链</h4>
+  <div class="callchain"><span class="y">/greenhouse_navigate</span> (task_mode=ROW_LOCAL)
+└─ NavigationManagerNode._run_row_local()
+   ├─ row_local_goal_valid() 检查有限值
+   ├─ _select_source(ROW_NAV)
+   ├─ _wait_zero_feedback(1.0)
+   ├─ sequence = nav_seq
+   ├─ _publish_row_goal(local_goal) → /custom_goal (frame=base_link)
+   ├─ _wait_row_goal_sequence(sequence)
+   ├─ 等待 nav_seq 更新 + nav_state IDLE + reason GOAL_REACHED/ZERO_GOAL
+   │   （遇到 NAV_SAFETY_STOP 或超时 60 s → TaskFailed）
+   └─ finally：等待 0.3 s → select_source(IDLE)</div>
+</section>
+
+<!-- ============================================================ 13 interfaces -->
+<section id="interfaces">
+  <h2>13. 接口速查表</h2>
+
+  <h3>13.1 话题（Topics）</h3>
+  <table>
+    <thead><tr><th style="width:210px">话题</th><th style="width:190px">消息类型</th><th>发布者 → 订阅者</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>/rtk/navsatfix</code></td><td><code>sensor_msgs/NavSatFix</code></td><td>RTK 驱动 → rtk_adapter</td><td>WGS84 输入（<code>input_mode=navsatfix</code>）。</td></tr>
+      <tr><td><code>/rtk/pose</code></td><td><code>geometry_msgs/PoseWithCovarianceStamped</code></td><td>仿真/驱动 → rtk_adapter</td><td>平面输入（<code>input_mode=planar</code>）。</td></tr>
+      <tr><td><code>/rtk/fix</code></td><td><code>blueberry_navigation_interfaces/RtkFix</code></td><td>rtk_adapter → localization</td><td>归一化后的 ENU 坐标、fix_type、协方差、valid。</td></tr>
+      <tr><td><code>/feedback_vel</code></td><td><code>geometry_msgs/Twist</code></td><td>底盘 → localization、motion_arbiter、manager、aisle、row_adapter</td><td>实测底盘速度（<code>vx, vy, wz</code>）。</td></tr>
+      <tr><td><code>/feedback_vel_stamped</code></td><td><code>geometry_msgs/TwistStamped</code></td><td>底盘/仿真 → localization</td><td>带时间戳反馈，存在且未超时时优先用于积分。</td></tr>
+      <tr><td><code>/odometry/global</code></td><td><code>nav_msgs/Odometry</code></td><td>localization → manager、aisle、row_adapter</td><td><code>map</code> 坐标系全局位姿（EKF）。</td></tr>
+      <tr><td><code>/odometry/local</code></td><td><code>nav_msgs/Odometry</code></td><td>localization → 调试/记录</td><td><code>odom</code> 坐标系连续局部位姿。</td></tr>
+      <tr><td><code>/localization/status</code></td><td><code>blueberry_navigation_interfaces/LocalizationStatus</code></td><td>localization → manager、aisle、row_adapter</td><td>健康状态、航向初始化、协方差、RTK 年龄、原因。</td></tr>
+      <tr><td><code>/global_map</code></td><td><code>std_msgs/String</code></td><td>global_map → 任意订阅者</td><td>地图 JSON，QoS <code>TRANSIENT_LOCAL</code> 锁存快照。</td></tr>
+      <tr><td><code>/global_motion_cmd</code></td><td><code>blueberry_navigation_interfaces/MotionCommand</code></td><td>aisle_controller（GLOBAL_AISLE）→ motion_arbiter</td><td>带 source/mode/twist/reason 的速度命令。</td></tr>
+      <tr><td><code>/row_motion_cmd</code></td><td><code>geometry_msgs/Twist</code></td><td>旧 row_navigation → motion_arbiter</td><td>由旧栈 <code>/cmd_vel</code> remap 而来，按 ROW_NAV 提交。</td></tr>
+      <tr><td><code>/manual_cmd</code></td><td><code>geometry_msgs/Twist</code></td><td>手动遥控输入 → motion_arbiter</td><td>MANUAL 来源，可零速握手抢占自动源。</td></tr>
+      <tr><td><code>/safety_cmd</code></td><td><code>geometry_msgs/Twist</code></td><td>row_adapter / 安全监控 → motion_arbiter</td><td>任一消息（含零速度）都会锁存安全停车。</td></tr>
+      <tr><td><code>/cmd_vel</code></td><td><code>geometry_msgs/Twist</code></td><td>motion_arbiter → 底盘控制器</td><td>唯一底盘速度输出（话题名可参数化）。</td></tr>
+      <tr><td><code>/custom_goal</code></td><td><code>geometry_msgs/PoseStamped</code></td><td>manager（ROW_LOCAL/零目标）、row_adapter → 旧 row_navigation</td><td>base_link 坐标系相对目标；零位移表示抢占/停车。</td></tr>
+      <tr><td><code>/navigation/state</code></td><td><code>std_msgs/String</code></td><td>旧 row_navigation → manager、row_adapter</td><td>JSON：<code>state, reason, goal_seq</code>。</td></tr>
+      <tr><td><code>/row/observation</code></td><td><code>std_msgs/String</code></td><td>旧 row_perception → row_adapter</td><td>JSON，适配器读取 <code>heading_error</code> 用于入口预对准。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>13.2 服务（Services）</h3>
+  <table>
+    <thead><tr><th style="width:260px">服务</th><th style="width:200px">类型</th><th>提供者 → 调用者</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>/global_map/get_map</code></td><td><code>GetGreenhouseMap</code></td><td>global_map → 外部客户端</td><td>重新发布并返回地图 JSON、frame_id。</td></tr>
+      <tr><td><code>/global_planner/plan</code></td><td><code>PlanPath</code></td><td>global_planner → manager</td><td>请求 <code>start, target_row_id, entry_side, task_mode, goal_node</code>；返回 <code>success, message, segments[]</code>。</td></tr>
+      <tr><td><code>/motion_arbiter/select_source</code></td><td><code>SelectMotionSource</code></td><td>motion_arbiter → manager</td><td>请求切换控制源；IDLE 立即生效，其他源进入零速握手。</td></tr>
+      <tr><td><code>/motion_arbiter/clear_safety</code></td><td><code>std_srvs/Trigger</code></td><td>motion_arbiter → 人工/上层</td><td>清除安全锁存并回到 IDLE。</td></tr>
+      <tr><td><code>/localization/set_initial_heading</code></td><td><code>SetInitialHeading</code></td><td>localization → 上层/标定工具</td><td>显式设置全局航向，重锚杠杆臂并标记航向已初始化。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>13.3 动作（Actions）</h3>
+  <table>
+    <thead><tr><th style="width:250px">动作</th><th style="width:180px">类型</th><th>提供者 → 调用者</th><th>请求 / 结果要点</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>/greenhouse_navigate</code></td>
+        <td><code>GreenhouseNavigate</code></td>
+        <td>navigation_manager → 上层客户端</td>
+        <td>请求：<code>target_row_id, entry_side, task_mode, row_local_goal</code>；反馈：<code>current_state, current_segment, progress</code>；结果：<code>success, message, final_node</code>。</td>
+      </tr>
+      <tr>
+        <td><code>/aisle_follow_segment</code></td>
+        <td><code>FollowSegment</code></td>
+        <td>aisle_controller → manager</td>
+        <td>请求：<code>PathSegment segment, bool align_only</code>；反馈：<code>state, progress, e_rem, e_y, e_psi</code>；结果：<code>success, message, final_pose</code>。</td>
+      </tr>
+      <tr>
+        <td><code>/row_traverse</code></td>
+        <td><code>TraverseRow</code></td>
+        <td>row_adapter → manager</td>
+        <td>请求：<code>row_id, entry_side</code>；反馈：<code>state, remaining_distance, progress</code>；结果：<code>success, message, final_node, exit_pose, traveled_distance</code>。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>13.4 TF 坐标变换</h3>
+  <table>
+    <thead><tr><th>变换</th><th>发布者</th><th>来源</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>base_link → gps_link</code></td><td>static_transform_publisher</td><td><code>localization.yaml</code> 中 <code>gps_x/y/z_offset</code></td><td>表达 RTK 天线在车体上的安装偏移（平移，无旋转）。</td></tr>
+      <tr><td><code>odom → base_link</code></td><td>blueberry_localization</td><td><code>LocalOdometry</code> 位姿</td><td>连续、无跳变的局部里程计。</td></tr>
+      <tr><td><code>map → odom</code></td><td>blueberry_localization</td><td><code>T_map_base · inv(T_odom_base)</code></td><td>把 EKF 修正作为全局与局部之间的偏移，使 <code>map→base_link</code> 等于 EKF 全局位姿。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>13.5 常用状态/原因编码</h3>
+  <div class="grid two">
+    <div class="card">
+      <h4>LocalizationStatus.state</h4>
+      <p><code>0 VALID</code> · <code>1 DEGRADED</code> · <code>2 RECOVERING</code> · <code>3 INVALID</code></p>
+      <p class="small muted">下游可用性判断：<code>≤ 1</code> 可用（DEGRADED 限速），<code>≥ 2</code> 不可用/等待。</p>
+    </div>
+    <div class="card">
+      <h4>MotionCommand.source</h4>
+      <p><code>SAFETY</code>, <code>MANUAL</code>, <code>ROW_NAV</code>, <code>GLOBAL_AISLE</code>, <code>IDLE=255</code>（来自 <code>MotionCommand</code> 常量）。</p>
+    </div>
+    <div class="card">
+      <h4>manager 反馈阶段</h4>
+      <p><code>CHECK_LOCALIZATION → GLOBAL_PLAN → DISPATCH_SEGMENT → EXECUTE_AISLE_NAV / EXECUTE_ROW_NAV → SEGMENT_COMPLETED → TURN_TO_ROW</code>；ROW_LOCAL：<code>ROW_LOCAL → ROW_LOCAL_DONE</code>；对齐：<code>ALIGN</code>。</p>
+    </div>
+    <div class="card">
+      <h4>旧导航 nav_state / reason</h4>
+      <p><code>IDLE, GOAL_CHECK, AXIS_SWITCH, ALIGN_CENTERLINE, SHIFT_Y, MOVE_X, FINAL_YAW, SETTLING, SAFETY_STOP</code>；完成原因常为 <code>GOAL_REACHED / ZERO_GOAL / WAITING_SENSORS</code>。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 14 troubleshooting -->
+<section id="troubleshooting">
+  <h2>14. 排障与设计要点</h2>
+
+  <h3>14.1 常见现象 → 可能原因 → 排查位置</h3>
+  <table>
+    <thead><tr><th style="width:230px">现象</th><th>可能原因</th><th>排查位置 / 处理</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>任务一启动就失败：定位不可用</td>
+        <td>RTK 未到 FIXED、fix 超时、航向未初始化、反馈速度超时、协方差过大或跳变被拒。</td>
+        <td>看 <code>/localization/status.message</code>（如 <code>RTK_FIX_TYPE</code>、<code>TRANSIENT_HOLD:...</code>、<code>HEADING_NOT_INITIALIZED</code>）；确认 <code>heading_initialized</code>，可先直行做 COG 标定或调用 <code>/localization/set_initial_heading</code>。</td>
+      </tr>
+      <tr>
+        <td>通道控制器一直等待/不动</td>
+        <td>定位状态进了 DEGRADED（限速但可动）或 RECOVERING/INVALID（直接失败）；位姿超时；轴切换握手未通过；仲裁器源未切到 GLOBAL_AISLE。</td>
+        <td>查看 aisle 动作反馈的 <code>state</code>（是 <code>AXIS_SWITCH_*</code> 还是 <code>ALIGN</code>）和 <code>/global_motion_cmd.reason</code>；确认 manager 已调用 <code>select_source</code> 且仲裁器等待反馈零速期间 <code>/feedback_vel</code> 确实归零。</td>
+      </tr>
+      <tr>
+        <td>仲裁器锁存安全，无法动</td>
+        <td>检测到 <code>/safety_cmd</code>（行出口过冲等）、<code>/global_motion_cmd source=SAFETY</code>、或源/轴切换超时（3 s 内反馈未归零）。</td>
+        <td>看 arbiter 日志 <code>safety stop: ...</code>；排除机械/反馈问题后调用 <code>/motion_arbiter/clear_safety</code> 服务清除（清除后为 IDLE，需要重新 select source）。</td>
+      </tr>
+      <tr>
+        <td>规划失败：起点不在公共通道</td>
+        <td>机器人当前位置超出两条通道的安全可行驶区域（考虑了机器人半宽/半长和 clearance），或泊在行内却要求全局规划。</td>
+        <td>用全局位姿检查起点是否在通道参考线宽度内；调 <code>aisle_start_clearance</code> 或机器人足迹参数需谨慎；在行内时使用 ROW_LOCAL 或先进入通道。</td>
+      </tr>
+      <tr>
+        <td>行导航提前停或停在行内</td>
+        <td>发给旧栈的目标是 <code>L_map + margin</code>，正常不应提前停；若 RTK 未通过出口捕获而旧栈先 <code>GOAL_REACHED</code>，监督器会判 “stopped before the mapped exit” 并失败。</td>
+        <td>检查定位精度、出口几何（地图 <code>entry</code> 与通道中心线）、margin 是否被钳制得过小；查看 row_adapter 日志与 TraverseRow 结果 message。</td>
+      </tr>
+      <tr>
+        <td>行出口触发 EMERGENCY</td>
+        <td>RTK 健康时过冲超过 <code>max_exit_overshoot</code>（0.40 m），或行横向偏差超过 <code>max_row_lateral</code>（0.45 m）。</td>
+        <td>监督器输出 <code>emergency=True</code> 并已向 <code>/safety_cmd</code> 发零 Twist；检查地图标定、RTK 跳变/延迟、出口 margin 与老栈停车响应。</td>
+      </tr>
+      <tr>
+        <td>修改循环频率不生效</td>
+        <td>改了代码默认值但没有改 YAML，或启动时使用了其他参数文件覆盖。</td>
+        <td>确认 <code>config/*.yaml</code> 对应节点段和参数名（见 11.2）；launch 通过 <code>global_stack</code> 加载 YAML 并覆盖。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>14.2 设计要点回顾</h3>
+  <div class="grid two">
+    <div class="card">
+      <h4>关注点分离</h4>
+      <p>算法全部做成 ROS-free 类/函数（投影、EKF、COG、健康、规划、仲裁、通道状态机、出口监督器），Node 层只处理消息订阅、定时器、动作/服务与线程安全等待。这样单元测试覆盖核心数学和状态转移（当前 <code>pytest -q test</code> 共 183 项通过），现场行为更容易推理。</p>
+    </div>
+    <div class="card">
+      <h4>错误数据不进入控制链</h4>
+      <p>RTK 有 fix_type、协方差、超时、欧氏跳变、马氏距离多重门控；旧行导航 JSON 状态解析失败时保留旧 goal_seq；非有限速度在仲裁入口即拒绝；定位失能时执行器立即停止。</p>
+    </div>
+    <div class="card">
+      <h4>安全默认值</h4>
+      <p>命令超过 <code>command_timeout=0.25 s</code> 自动输出零速度；切源/切轴必须看到实测零速，超时直接安全锁存；行出口过冲硬红线触发 <code>/safety_cmd</code>；出口 margin 有几何上限防止越界撞墙。</p>
+    </div>
+    <div class="card">
+      <h4>消息复用与性能</h4>
+      <p>定位节点复用 odometry/TF/status 消息对象，避免 20~50 Hz 周期内反复分配对象；地图模型用 <code>cached_property</code> 缓存节点索引与边；planner 缓存静态邻接表。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ 15 reading -->
+<section id="reading">
+  <h2>15. 新人阅读路线</h2>
+  <ol class="steps">
+    <li><strong>先看数据结构</strong>：<code>map/map_model.py</code> 了解 <code>Aisle / Row / GreenhouseMap</code> 如何从 YAML 生成节点 <code>A1..An / B1..Bn</code> 和边；打开 <code>config/greenhouse_map.yaml</code> 对照。</li>
+    <li><strong>再看纯算法</strong>（从易到难）：
+      <ul>
+        <li><code>common/geometry.py</code> 与 <code>common/constants.py</code>（5 分钟）；</li>
+        <li><code>localization/ekf.py</code> + <code>local_odometry.py</code>（配合 5.2、5.3 节公式）；</li>
+        <li><code>localization/cog.py</code> + <code>health.py</code>（配合 5.4、5.5 节状态图）；</li>
+        <li><code>planner/planner.py</code>（配合 6 节流程图）；</li>
+        <li><code>arbitration/arbiter.py</code>（单轴/零速握手/安全锁存）；</li>
+        <li><code>aisle/state_machine.py</code>（状态表 + 控制律）；</li>
+        <li><code>row_adapter/row_exit_supervisor.py</code>（两层终止策略）。</li>
+      </ul>
+    </li>
+    <li><strong>然后看 ROS 包装</strong>：依次读 <code>planner_node.py</code>、<code>aisle_controller_node.py</code>、<code>row_nav_adapter_node.py</code>、<code>navigation_manager_node.py</code>，对照第 12 节的调用链和时序图。</li>
+    <li><strong>最后看启动与配置</strong>：<code>launch/greenhouse_navigation.launch.py</code> 和 <code>manager/launch_helpers/global_stack.py</code>，理解哪些参数被覆盖、旧行导航如何 remap。</li>
+    <li><strong>动手验证</strong>：阅读 <code>test/</code> 下对应单测（每个纯算法类都有独立测试），再运行
+      <div class="callchain">pytest -q test
+colcon build --packages-select blueberry_greenhouse_navigation --symlink-install
+colcon test --packages-select blueberry_greenhouse_navigation</div>
+    </li>
+  </ol>
+
+  <div class="key">
+    <strong>记住这条主线就够了：</strong>
+    地图 → 拓扑规划产生“段” → manager 逐段派发 → 通道段由 <code>aisle_controller</code> 单轴状态机执行、行段由旧 <code>row_navigation</code> 执行且由 <code>row_nav_adapter</code> 监督出口 → 所有速度经 <code>motion_arbiter</code> 单轴校验与零速握手后唯一输出到 <code>/cmd_vel</code>；定位链全程提供带健康状态的位姿。
+  </div>
+</section>
+
+</main>
+<div class="footer">
+  blueberry_greenhouse_navigation · 架构/算法/调用链说明 · 自包含离线 HTML
+</div>
+</body>
+</html>

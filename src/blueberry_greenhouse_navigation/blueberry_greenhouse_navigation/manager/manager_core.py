@@ -4,6 +4,10 @@ import math
 
 from blueberry_navigation_interfaces.msg import PathSegment
 
+from blueberry_greenhouse_navigation.common.geometry import (
+    yaw_to_quaternion_z_w,
+)
+
 ARRIVE_AT_ENTRY = 0
 TRAVERSE_ROW = 1
 ROW_LOCAL = 2
@@ -16,11 +20,6 @@ def row_local_goal_valid(goal) -> bool:
     except (TypeError, ValueError):
         return False
     return all(math.isfinite(value) for value in values)
-
-
-def yaw_to_quaternion_z_w(yaw: float):
-    """Return the (z, w) quaternion components for a planar yaw."""
-    return math.sin(yaw / 2.0), math.cos(yaw / 2.0)
 
 
 class TaskTracker:

@@ -34,6 +34,25 @@ def test_deadband_and_slip():
     assert odom.x == pytest.approx(0.01, abs=1e-6)
 
 
+def test_effective_velocity_matches_integration():
+    odom = LocalOdometry(deadband=0.02, slip_x=2.0, slip_y=0.5,
+                         slip_yaw=3.0)
+    assert odom.effective_velocity(0.01, 0.01, 0.01) == (0.0, 0.0, 0.0)
+    assert odom.effective_velocity(0.10, 0.10, 0.10) == \
+        pytest.approx((0.20, 0.05, 0.30))
+
+
+def test_non_finite_or_non_positive_integration_ignored():
+    odom = LocalOdometry()
+    odom.integrate(0.2, 0.0, 0.0, 0.1)
+    pose = odom.pose()
+    odom.integrate(float('nan'), 0.0, 0.0, 0.1)
+    odom.integrate(0.2, 0.0, 0.0, float('inf'))
+    odom.integrate(0.2, 0.0, 0.0, 0.0)
+    odom.integrate(0.2, 0.0, 0.0, -0.1)
+    assert odom.pose() == pose
+
+
 def test_reset_clears_pose_and_previous_velocity():
     odom = LocalOdometry()
     odom.integrate(0.2, 0.0, 0.0, 0.1)

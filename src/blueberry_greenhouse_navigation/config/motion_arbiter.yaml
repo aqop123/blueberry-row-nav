@@ -1,0 +1,18 @@
+motion_arbiter:
+  ros__parameters:
+    # Loop that evaluates the latest command and publishes /cmd_vel.
+    # All timers in the global stack use ROS parameters so they can be
+    # changed without editing code.
+    publish_rate: 20.0
+
+    cmd_vel_topic: /cmd_vel
+    feedback_vel_topic: /feedback_vel
+
+    # A command older than this is treated as stale.
+    command_timeout: 0.25
+
+    # Single-axis and source-switch handshake.
+    axis_epsilon: 1.0e-05
+    switch_zero_cycles: 2
+    feedback_epsilon: 0.01
+    switch_timeout: 3.0

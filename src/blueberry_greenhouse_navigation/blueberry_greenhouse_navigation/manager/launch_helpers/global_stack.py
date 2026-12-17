@@ -28,6 +28,7 @@ def make_global_stack(map_file, use_sim_time, initial_yaw,
     share = Path(get_package_share_directory(PACKAGE))
     config = share / 'config'
     localization_yaml = str(config / 'localization.yaml')
+    arbiter_yaml = str(config / 'motion_arbiter.yaml')
     aisle_yaml = str(config / 'aisle_controller.yaml')
     adapter_yaml = str(config / 'row_nav_adapter.yaml')
     manager_yaml = str(config / 'navigation_manager.yaml')
@@ -102,11 +103,14 @@ def make_global_stack(map_file, use_sim_time, initial_yaw,
             executable='motion_arbiter',
             name='motion_arbiter',
             output='screen',
-            parameters=[{
-                'use_sim_time': sim_time,
-                'cmd_vel_topic': ParameterValue(
-                    cmd_vel_topic, value_type=str),
-            }],
+            parameters=[
+                arbiter_yaml,
+                {
+                    'use_sim_time': sim_time,
+                    'cmd_vel_topic': ParameterValue(
+                        cmd_vel_topic, value_type=str),
+                },
+            ],
         ),
         Node(
             package=PACKAGE,

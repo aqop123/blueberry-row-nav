@@ -1,33 +1,33 @@
 """ROS 2 action server for public aisle segments and in-place alignment."""
 
 import math
+import threading
 import time
 
 from geometry_msgs.msg import Pose2D, Twist
 from nav_msgs.msg import Odometry
 import rclpy
-from rclpy.action import ActionServer
+from rclpy.action import ActionServer, GoalResponse
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 
 from blueberry_navigation_interfaces.action import FollowSegment
 from blueberry_navigation_interfaces.msg import LocalizationStatus, MotionCommand
 
+from blueberry_greenhouse_navigation.common.geometry import (
+    yaw_from_quaternion,
+)
+from blueberry_greenhouse_navigation.common.parameters import (
+    declare_dataclass_parameters,
+    declare_parameters,
+    load_dataclass_parameters,
+)
 from .state_machine import (
     INVALID,
     AisleParams,
     AisleStateMachine,
     SegmentSpec,
 )
-
-
-def yaw_from_quaternion(quaternion) -> float:
-    x = quaternion.x
-    y = quaternion.y
-    z = quaternion.z
-    w = quaternion.w
-    return math.atan2(2.0 * (w * z + x * y),
-                      1.0 - 2.0 * (y * y + z * z))
 
 
 class AisleControllerNode(Node):
@@ -41,6 +41,8 @@ class AisleControllerNode(Node):
         self.heading_initialized = False
         self.feedback = (0.0, 0.0, 0.0)
         self.last_command_time = None
+        self._goal_lock = threading.Lock()
+        self._busy = False
 
         self.command_pub = self.create_publisher(
             MotionCommand, '/global_motion_cmd', 20)
@@ -56,48 +58,30 @@ class AisleControllerNode(Node):
             1.0, float(self.get_parameter('control_rate').value))
         self.action_server = ActionServer(
             self, FollowSegment, '/aisle_follow_segment',
-            self.execute_goal)
+            execute_callback=self.execute_goal,
+            goal_callback=self._goal_callback)
         self.get_logger().info(
             f'aisle_controller ready at {self.control_rate:.1f} Hz')
 
     def _load_params(self) -> AisleParams:
-        defaults = {
-            'control_rate': (20.0, float),
-            'vx_max': (0.35, float),
-            'vy_max': (0.20, float),
-            'wz_max': (0.40, float),
-            'vx_min': (0.06, float),
-            'vy_min': (0.04, float),
-            'wz_min': (0.03, float),
-            'acc_limit': (0.50, float),
-            'decel_x': (0.30, float),
-            'kp_yaw': (1.50, float),
-            'kd_yaw': (0.25, float),
-            'kp_x': (1.00, float),
-            'kp_y': (1.20, float),
-            'position_tolerance': (0.05, float),
-            'lateral_tolerance': (0.10, float),
-            'yaw_tolerance': (0.02, float),
-            'realign_yaw_thresh': (0.08, float),
-            'axis_switch_move_thresh': (0.02, float),
-            'axis_switch_confirm_frames': (2, int),
-            'axis_switch_timeout': (5.0, float),
-            'align_confirm_frames': (3, int),
-            'stop_velocity_threshold': (0.01, float),
-            'stop_confirm_frames': (2, int),
-            'max_lateral_corrections': (3, int),
-            'max_goal_retries': (5, int),
-            'max_overshoot_tolerance': (0.30, float),
-            'degraded_speed_scale': (0.50, float),
-            'pose_timeout': (0.5, float),
-        }
-        for name, (default, kind) in defaults.items():
-            self.declare_parameter(name, default)
+        declare_parameters(self, {
+            'control_rate': 20.0,
+            'pose_timeout': 0.5,
+        })
+        declare_dataclass_parameters(self, AisleParams)
 
-        kwargs = {}
-        for name in AisleParams.__dataclass_fields__:
-            kwargs[name] = self.get_parameter(name).value
-        return AisleParams(**kwargs)
+        for name in ('control_rate', 'pose_timeout'):
+            value = float(self.get_parameter(name).value)
+            if not math.isfinite(value) or value <= 0.0:
+                raise RuntimeError(
+                    f'aisle_controller: parameter {name} must be finite '
+                    f'and > 0 (got {value!r})')
+        try:
+            return load_dataclass_parameters(self, AisleParams).validate()
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(
+                f'aisle_controller: invalid parameter configuration: {exc}'
+            ) from exc
 
     # ---------------------------------------------------------------- inputs
     def on_odometry(self, msg: Odometry):
@@ -117,7 +101,23 @@ class AisleControllerNode(Node):
         return self.get_clock().now().nanoseconds / 1e9
 
     # ---------------------------------------------------------------- action
+    def _goal_callback(self, goal_request):
+        with self._goal_lock:
+            if self._busy:
+                self.get_logger().warn(
+                    'rejecting concurrent aisle follow_segment goal')
+                return GoalResponse.REJECT
+            self._busy = True
+            return GoalResponse.ACCEPT
+
     def execute_goal(self, goal_handle):
+        try:
+            return self._execute_goal(goal_handle)
+        finally:
+            with self._goal_lock:
+                self._busy = False
+
+    def _execute_goal(self, goal_handle):
         request = goal_handle.request
         spec = self._segment_spec(request.segment)
         self.get_logger().info(
@@ -131,12 +131,13 @@ class AisleControllerNode(Node):
         result = FollowSegment.Result()
         feedback_msg = FollowSegment.Feedback()
 
-        last_time = time.monotonic()
+        last_time = self.now_seconds()
         pose_timeout = float(self.get_parameter('pose_timeout').value)
         period = 1.0 / self.control_rate
 
         while rclpy.ok():
-            now = time.monotonic()
+            cycle_start = time.monotonic()
+            now = self.now_seconds()
             dt = now - last_time
             last_time = now
 
@@ -150,7 +151,7 @@ class AisleControllerNode(Node):
                         x=self.pose[0], y=self.pose[1], theta=self.pose[2])
                 return result
 
-            if self.pose is None or (
+            if self.pose is None or self.pose_time is None or (
                     time.monotonic() - self.pose_time > pose_timeout):
                 output = self._abort(
                     machine, 'global odometry unavailable', feedback_msg)
@@ -160,6 +161,12 @@ class AisleControllerNode(Node):
                 result.success = False
                 result.message = output.message
                 return result
+
+            if not math.isfinite(dt) or dt <= 0.0:
+                time.sleep(max(0.0, period - (time.monotonic() - cycle_start)))
+                continue
+            if dt > 0.5:
+                dt = period
 
             output = machine.update(
                 dt, self.pose, self.feedback, self.loc_state,
@@ -188,7 +195,7 @@ class AisleControllerNode(Node):
                     goal_handle.abort()
                 return result
 
-            time.sleep(max(0.0, period - (time.monotonic() - now)))
+            time.sleep(max(0.0, period - (time.monotonic() - cycle_start)))
 
         self._publish_zero(request.segment.segment_id, 'SHUTDOWN')
         goal_handle.abort()
@@ -197,7 +204,7 @@ class AisleControllerNode(Node):
         return result
 
     def _abort(self, machine, message, feedback_msg):
-        output = machine._fail(message)
+        output = machine.fail(message)
         feedback_msg.state = output.state
         feedback_msg.progress = float(output.progress)
         return output
